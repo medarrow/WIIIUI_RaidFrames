@@ -7,8 +7,9 @@ Party and raid frames for WoW 1.12 (Turtle WoW, RavenCraft) that look like Warcr
 *The pictures here are mockups: the addon's own layout drawn over a WIIIUI screenshot.*
 
 - Class icons with health and mana bars, one row per raid group, from 5 to 40 players
-- The border follows your WIIIUI theme: Night Elf, Human, Orc or Undead
-- Three sizes, plus a vine border or no border at all
+- Fits every WIIIUI race: Night Elf, Human, Orc or Undead. It matches your WIIIUI theme by itself, or you can pick one
+- Class icons, 2D portraits or live 3D portraits
+- Three sizes, plus a thin border for each race or no border at all
 - Extra prompts for hunters: Trueshot Aura and Feign Death
 
 > **New addon:** so far it has only been tested in a simulated client. If something looks wrong in game, please [open an issue](https://github.com/medarrow/WIIIUI_RaidFrames/issues).
@@ -24,7 +25,7 @@ Everything else is optional:
 
 | Addon or mod | What it adds |
 |---|---|
-| [WIIIUI](https://github.com/medarrow/WIIIUI) | The theme art. Without it you get a plain panel or the vines. |
+| [WIIIUI](https://github.com/medarrow/WIIIUI) | The theme art. Without it you get a plain panel or the thin borders. |
 | [ClassicAPI](https://github.com/brues-code/ClassicAPI) | Fades members at 40 yards instead of 28. |
 | SuperWoW or Nampower | Mouseover macros work on the frames. |
 
@@ -43,14 +44,24 @@ If you use another addon's raid frames, or Turtle's own, turn those off so you d
 
 ## Options
 Type `/wc3rf`, or right-click the panel's top edge, to open the options window:
+- **Race:** Match WIIIUI, Night Elf, Human, Orc or Undead. This only changes the raid frames, not WIIIUI itself.
+- **Portrait:** Class icon, 2D portrait or 3D portrait. Portraits get a class-coloured frame. Members too far away for the game to show use their class icon, and dead members use the 2D portrait. In a preview, every portrait is your own character.
 - **Size:** Normal, Compact (no names), or Super compact (icons and health bars only; D = dead, O = offline, F = feigning). Hover a member to see their name.
-- **Border:** Theme art (needs WIIIUI), Vines, or None. Each size remembers its own choice.
+- **Border:** Theme art (needs WIIIUI), Thin (vines, stone, iron or bones, depending on the race), or None. Each size remembers its own choice.
 - **Dark background**, **Show in 5-man groups** and **Scale**
 - **Preview** with 5, 10, 25 or 40 pretend members. Closing the window ends it.
 
 ![The options window](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/options.jpg)
 
-Every size with vines (top) and theme art (bottom):
+Each race with theme art (left) and the thin border (right):
+
+![Night Elf, Human, Orc and Undead borders](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/races.jpg)
+
+2D portraits at each size, shown here with the stock race pictures:
+
+![2D portraits](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/portraits.jpg)
+
+Every size with the thin border (top) and theme art (bottom):
 
 ![Normal, compact and super compact, each with both borders](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/sizes-and-borders.jpg)
 
@@ -61,6 +72,8 @@ Border off, with and without the dark background:
 ## Commands
 Everything in the window also has a command:
 - `/wc3rf compact`, `/wc3rf super`: switch to that size; same again for normal
+- `/wc3rf race orc`: pick a race; `/wc3rf race auto` matches WIIIUI
+- `/wc3rf portrait 3d`: also `2d` or `icon`
 - `/wc3rf border`: next border, or name one: `/wc3rf border none`
 - `/wc3rf background`, `/wc3rf party`: on or off
 - `/wc3rf scale 1.2`: 0.5 to 2

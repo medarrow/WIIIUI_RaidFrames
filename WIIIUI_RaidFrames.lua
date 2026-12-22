@@ -24,7 +24,8 @@ local db
 
 local function PanelWidth(s) return s.gutter + 5 * s.w + s.pad end
 
--- "theme" (WIIIUI's beam and trim), "vines" or "none", remembered for each size.
+-- "theme" (WIIIUI's beam and trim), "vines" (the race's thin border) or "none",
+-- remembered for each size.
 local function Border()
 	return db.border[size.key] or size.border or "theme"
 end
@@ -46,12 +47,13 @@ local CLASS_COORDS = {
 local NO_TRUESHOT = { MAGE = true, WARLOCK = true, PRIEST = true }
 
 -- The part of each WIIIUI texture that holds art, in pixels:
--- file width, file height, left, right, top, bottom.
+-- file width, file height, left, right, top, bottom. "drop" is how far the beam hangs
+-- into the panel; "shift" moves the undead skull clear of the group number.
 local THEMES = {
 	nightelf = { beam = {512, 128, 0, 512, 50, 128}, side = {64, 512, 27, 64, 22, 512}, sideW = 14, drop = 13 },
 	human    = { beam = {512, 64, 61, 512, 15, 56},  side = {32, 512, 0, 32, 0, 512},   sideW = 8,  drop = 3 },
 	orc      = { beam = {512, 64, 0, 512, 17, 64},   side = {32, 512, 0, 32, 0, 512},   sideW = 8,  drop = 3 },
-	undead   = { beam = {512, 64, 0, 295, 1, 64},    side = {32, 512, 0, 32, 0, 512},   sideW = 8,  drop = 16 },
+	undead   = { beam = {512, 64, 0, 295, 1, 64},    side = {32, 512, 0, 32, 0, 512},   sideW = 8,  drop = 13, shift = -12 },
 }
 
 local cards, unitCard, nameCard = {}, {}, {}
@@ -62,7 +64,7 @@ local currentHeight, currentLook
 local spellsDirty, rosterDirty = true, true
 local root, beam, handle, dropdown
 local ToggleOptions
-local sides, vines = {}, {}
+local sides, thin = {}, {}
 
 local function Print(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff7fd44cWC3 Raid Frames:|r " .. msg)
@@ -112,6 +114,85 @@ local function ReadUnit(card)
 end
 
 ------------------------------------------------------------------------
+-- Portraits
+------------------------------------------------------------------------
+
+-- Points the 3D model at its unit. ClassicAPI's zoom keeps the face in view by
+-- itself; plain 1.12 has to pick the face camera again once the model has loaded.
+local function LoadModel(card)
+	card.modelDue = nil
+	local model = card.model
+	if not model then
+		model = CreateFrame("PlayerModel", nil, card)
+		model:SetFrameLevel(card:GetFrameLevel() + 1)
+		model:SetPoint("TOPLEFT", card.icon, "TOPLEFT", 0, 0)
+		model:SetPoint("BOTTOMRIGHT", card.icon, "BOTTOMRIGHT", 0, 0)
+		if model.SetKeepModelOnHide then model:SetKeepModelOnHide(true) end
+		card.model = model
+	end
+	model:Show()
+	model:SetUnit(card.fake and "player" or card.unit)
+	if model.SetPortraitZoom then
+		model:SetPortraitZoom(1)
+	else
+		model:SetCamera(0)
+		card.cameraDue = 4
+	end
+end
+
+-- Shows the class icon, 2D face or 3D model. Does nothing if it's already right,
+-- unless fresh is set (the player's looks changed).
+local function UpdatePortrait(card, fresh)
+	local kind, unit = db.portrait, card.unit
+	if card.fake then
+		unit = "player"
+	elseif kind ~= "icon" and not (UnitIsConnected(unit) and UnitIsVisible(unit)) then
+		-- Too far away: the client has no model to show.
+		kind = "icon"
+	end
+	if kind == "3d" and card.away then kind = "2d" end
+
+	local face = kind .. unit .. (card.name or "") .. (card.class or "")
+	if face == card.face and not (fresh and kind ~= "icon") then return end
+	card.face = face
+
+	local icon, color = card.icon, RAID_CLASS_COLORS[card.class or ""]
+	if kind ~= "3d" then
+		card.modelDue = nil
+		if card.model then card.model:Hide() end
+	end
+	if kind == "3d" then
+		local c = color or { r = 0.5, g = 0.5, b = 0.5 }
+		icon:SetTexture(c.r * 0.25, c.g * 0.25, c.b * 0.25, 1)
+		card.modelDue = true
+	elseif kind == "2d" then
+		SetPortraitTexture(icon, unit)
+		-- The client's portraits are round; this is the square inside.
+		icon:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+	else
+		local coords = CLASS_COORDS[card.class or ""]
+		if coords then
+			icon:SetTexture(CLASS_ICONS)
+			-- Trim each cell's own border.
+			icon:SetTexCoord(coords[1] + 0.02, coords[2] - 0.02, coords[3] + 0.02, coords[4] - 0.02)
+		else
+			icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+			icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		end
+	end
+
+	-- A face doesn't tell you the class, so portraits get a class-coloured frame.
+	if db.portrait ~= "icon" and color then
+		card.frame:SetTexture(ART .. "ring")
+		card.r, card.g, card.b = color.r, color.g, color.b
+	else
+		card.frame:SetTexture(ART .. "frame")
+		card.r, card.g, card.b = 1, 1, 1
+	end
+	card.frame:SetVertexColor(card.r, card.g, card.b)
+end
+
+------------------------------------------------------------------------
 -- Cards
 ------------------------------------------------------------------------
 
@@ -156,6 +237,7 @@ local function UpdateCard(card)
 	else
 		card.mark:Hide()
 	end
+	UpdatePortrait(card)
 end
 
 local function UpdateDebuff(card)
@@ -271,6 +353,7 @@ local function SizeCard(card)
 	card:SetHeight(size.h)
 	Square(card.icon, size.icon - 4)
 	Square(card.frame, size.icon)
+	if card.model and card.model.RefreshCamera then card.model:RefreshCamera() end
 	Square(card.mark, size.badge)
 	Square(card.debuff, size.badge - 1)
 	Square(card.hint, size.badge + 1)
@@ -301,30 +384,35 @@ local function MakeCard(index)
 	card.icon:SetTexture(CLASS_ICONS)
 	card.icon:SetPoint("TOP", card, "TOP", 0, -3)
 
-	card.frame = card:CreateTexture(nil, "ARTWORK")
+	-- Everything drawn on top of the portrait sits on its own frame, above the 3D model.
+	local over = CreateFrame("Frame", nil, card)
+	over:SetAllPoints(card)
+	over:SetFrameLevel(card:GetFrameLevel() + 2)
+
+	card.frame = over:CreateTexture(nil, "ARTWORK")
 	card.frame:SetTexture(ART .. "frame")
 	card.frame:SetPoint("TOP", card, "TOP", 0, -1)
 
-	card.status = card:CreateFontString(nil, "OVERLAY")
+	card.status = over:CreateFontString(nil, "OVERLAY")
 	Font(card.status, 9)
 	card.status:SetPoint("CENTER", card.icon, "CENTER", 0, 0)
 	card.status:SetTextColor(1, 0.35, 0.25)
 
-	card.mark = card:CreateTexture(nil, "OVERLAY")
+	card.mark = over:CreateTexture(nil, "OVERLAY")
 	card.mark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
 	card.mark:SetPoint("TOPRIGHT", card, "TOPRIGHT", -2, -1)
 	card.mark:Hide()
 
-	card.debuff = card:CreateTexture(nil, "OVERLAY")
+	card.debuff = over:CreateTexture(nil, "OVERLAY")
 	card.debuff:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	card.debuff:Hide()
 
-	card.count = card:CreateFontString(nil, "OVERLAY")
+	card.count = over:CreateFontString(nil, "OVERLAY")
 	Font(card.count, 8)
 	card.count:SetPoint("BOTTOMRIGHT", card.debuff, "BOTTOMRIGHT", 2, -1)
 
 	-- Hunter prompt: Trueshot Aura missing, or Feign Death when you have aggro.
-	card.hint = card:CreateTexture(nil, "OVERLAY")
+	card.hint = over:CreateTexture(nil, "OVERLAY")
 	card.hint:SetPoint("TOPLEFT", card, "TOPLEFT", 1, -1)
 	card.hint:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	card.hint:Hide()
@@ -357,48 +445,73 @@ local function Crop(texture, art, fromU, toU, fromV, toV)
 		top + (bottom - top) * fromV, top + (bottom - top) * toV)
 end
 
+-- The race picked in the options, or whichever theme WIIIUI is using.
 local function ThemeName()
-	if not IsAddOnLoaded("WIIIUI") then return "none" end
+	if db.race then return db.race end
+	if not IsAddOnLoaded("WIIIUI") then return "nightelf" end
 	return wc3UI_Options and wc3UI_Options.theme or "orc"
 end
 
--- One edge of the vine border: repeats the vine along the edge, centred on it.
-local VINE, VINE_LENGTH = 12, 96
-local function LayVine(frame, pool, used, vertical, point, length)
+-- WIIIUI's custom themes start from a copy of the orc art.
+local function Race()
+	local name = ThemeName()
+	return THEMES[name] and name or "orc"
+end
+
+-- One edge of the thin border: repeats the race's trim along the edge, centred on it.
+local TRIM, TRIM_LENGTH, CORNER = 12, 96, 14
+local CORNERS = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }
+
+local function TrimPiece(frame, pool, used, layer, file)
+	local t = pool[used]
+	if not t then
+		t = frame:CreateTexture(nil, layer)
+		pool[used] = t
+	end
+	t:SetDrawLayer(layer)
+	t:SetTexture(ART .. file)
+	t:ClearAllPoints()
+	t:Show()
+	return t
+end
+
+local function LayTrim(frame, pool, used, race, vertical, point, length)
 	local at = 0
 	while at < length do
-		local piece = math.min(VINE_LENGTH, length - at)
+		local piece = math.min(TRIM_LENGTH, length - at)
 		used = used + 1
-		local t = pool[used]
-		if not t then
-			t = frame:CreateTexture(nil, "OVERLAY")
-			pool[used] = t
-		end
-		t:ClearAllPoints()
+		local t = TrimPiece(frame, pool, used, "ARTWORK", race .. (vertical and "_v" or "_h"))
 		if vertical then
-			t:SetTexture(ART .. "vine_v")
-			t:SetTexCoord(0, 1, 0, piece / VINE_LENGTH)
-			t:SetWidth(VINE)
+			t:SetTexCoord(0, 1, 0, piece / TRIM_LENGTH)
+			t:SetWidth(TRIM)
 			t:SetHeight(piece)
 			t:SetPoint("TOP", frame, point, 0, -at)
 		else
-			t:SetTexture(ART .. "vine_h")
-			t:SetTexCoord(0, piece / VINE_LENGTH, 0, 1)
+			t:SetTexCoord(0, piece / TRIM_LENGTH, 0, 1)
 			t:SetWidth(piece)
-			t:SetHeight(VINE)
+			t:SetHeight(TRIM)
 			t:SetPoint("LEFT", frame, point, at, 0)
 		end
-		t:Show()
 		at = at + piece
 	end
 	return used
 end
 
-local function VineBorder(frame, pool, width, height)
-	local used = LayVine(frame, pool, 0, true, "TOPLEFT", height)
-	used = LayVine(frame, pool, used, true, "TOPRIGHT", height)
-	used = LayVine(frame, pool, used, false, "TOPLEFT", width)
-	LayVine(frame, pool, used, false, "BOTTOMLEFT", width)
+local function ThinBorder(frame, pool, race, width, height)
+	for i = 1, table.getn(pool) do pool[i]:Hide() end
+	local used = LayTrim(frame, pool, 0, race, true, "TOPLEFT", height)
+	used = LayTrim(frame, pool, used, race, true, "TOPRIGHT", height)
+	used = LayTrim(frame, pool, used, race, false, "TOPLEFT", width)
+	used = LayTrim(frame, pool, used, race, false, "BOTTOMLEFT", width)
+	-- Vines just cross at the corners; the others get a stud, plate or skull.
+	if race == "nightelf" then return end
+	for i = 1, 4 do
+		local t = TrimPiece(frame, pool, used + i, "OVERLAY", race .. "_c")
+		t:SetTexCoord(0, 1, 0, 1)
+		t:SetWidth(CORNER)
+		t:SetHeight(CORNER)
+		t:SetPoint("CENTER", frame, CORNERS[i], 0, 0)
+	end
 end
 
 local function ApplyTheme(height)
@@ -409,23 +522,22 @@ local function ApplyTheme(height)
 	currentHeight, currentLook = height, look
 
 	for i = 1, table.getn(sides) do sides[i]:Hide() end
-	for i = 1, table.getn(vines) do vines[i]:Hide() end
+	for i = 1, table.getn(thin) do thin[i]:Hide() end
 	-- The drag strip: the whole beam, or just the top edge.
-	handle:SetHeight(border == "theme" and 24 or VINE)
+	handle:SetHeight(border == "theme" and 24 or TRIM)
 	root:SetBackdropColor(0, 0, 0, db.nobg and 0 or 0.8)
 	root:SetBackdropBorderColor(0.45, 0.42, 0.36, (border == "theme" and not db.nobg) and 1 or 0)
 	if border ~= "theme" then
 		beam:Hide()
-		if border == "vines" then VineBorder(root, vines, PanelWidth(size), height) end
+		if border == "vines" then ThinBorder(root, thin, Race(), PanelWidth(size), height) end
 		return
 	end
-	if name == "none" then
+	if not IsAddOnLoaded("WIIIUI") then
 		beam:Hide()
 		return
 	end
 
-	-- WIIIUI's custom themes start from a copy of the orc art.
-	local info = THEMES[name] or THEMES.orc
+	local info = THEMES[Race()]
 	local art = info.beam
 	-- A narrower panel gets a proportionally smaller beam and trim.
 	local k = PanelWidth(size) / PanelWidth(NORMAL)
@@ -435,7 +547,7 @@ local function ApplyTheme(height)
 	beam:SetWidth(beamW)
 	beam:SetHeight(beamW * (art[6] - art[5]) / (art[4] - art[3]))
 	beam:ClearAllPoints()
-	beam:SetPoint("BOTTOM", root, "TOP", 0, -info.drop * k)
+	beam:SetPoint("BOTTOM", root, "TOP", (info.shift or 0) * k, -info.drop * k)
 	beam:Show()
 
 	-- Trim down both sides, repeated instead of stretched.
@@ -620,7 +732,7 @@ local function UpdateRoster()
 
 	if not active then
 		root:Hide()
-		for i = 1, table.getn(cards) do cards[i].unit = nil; cards[i]:Hide() end
+		for i = 1, table.getn(cards) do cards[i].unit = nil; cards[i].face = nil; cards[i]:Hide() end
 		-- Blizzard's own function respects the "hide party" settings.
 		if wasActive and RaidOptionsFrame_UpdatePartyFrames then RaidOptionsFrame_UpdatePartyFrames() end
 		return
@@ -654,15 +766,6 @@ local function UpdateRoster()
 		card:SetPoint("TOPLEFT", root, "TOPLEFT", size.gutter + filled[m.group] * size.w, -size.pad - (row[m.group] - 1) * size.h)
 		filled[m.group] = filled[m.group] + 1
 
-		local coords = CLASS_COORDS[m.class or ""]
-		if coords then
-			card.icon:SetTexture(CLASS_ICONS)
-			-- Trim each cell's own border.
-			card.icon:SetTexCoord(coords[1] + 0.02, coords[2] - 0.02, coords[3] + 0.02, coords[4] - 0.02)
-		else
-			card.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-			card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		end
 		local color = RAID_CLASS_COLORS[m.class or ""] or { r = 1, g = 1, b = 1 }
 		card.label:SetText(m.name or "")
 		card.label:SetTextColor(color.r, color.g, color.b)
@@ -676,7 +779,7 @@ local function UpdateRoster()
 		UpdateDebuff(card)
 		card:Show()
 	end
-	for i = shown + 1, table.getn(cards) do cards[i].unit = nil; cards[i]:Hide() end
+	for i = shown + 1, table.getn(cards) do cards[i].unit = nil; cards[i].face = nil; cards[i]:Hide() end
 
 	local height = size.pad * 2 + rows * size.h
 	root:SetWidth(PanelWidth(size))
@@ -767,7 +870,12 @@ local function Tick(full)
 		local near
 		if c.fake then near = c.fake.range else near = InRange(c.unit) end
 		c:SetAlpha(near and 1 or 0.45)
-		if not c.aggro then c.frame:SetVertexColor(1, 1, 1) end
+		UpdatePortrait(c)
+		if c.cameraDue then
+			c.cameraDue = c.cameraDue > 1 and c.cameraDue - 1 or nil
+			if c.model:IsShown() then c.model:SetCamera(0) end
+		end
+		if not c.aggro then c.frame:SetVertexColor(c.r, c.g, c.b) end
 	end
 	ApplyTheme(currentHeight)
 end
@@ -792,6 +900,8 @@ driver:SetScript("OnEvent", function()
 		db = WIIIUI_RaidFramesDB
 		if db.party == nil then db.party = true end
 		db.scale = tonumber(db.scale) or 1
+		if not THEMES[db.race or ""] then db.race = nil end
+		if db.portrait ~= "2d" and db.portrait ~= "3d" then db.portrait = "icon" end
 		if type(db.border) ~= "table" then
 			db.border = {}
 			for key, on in pairs(db.vines or {}) do db.border[key] = on and "vines" or "theme" end
@@ -804,6 +914,8 @@ driver:SetScript("OnEvent", function()
 		this:RegisterEvent("PLAYER_TARGET_CHANGED")
 		this:RegisterEvent("RAID_TARGET_UPDATE")
 		this:RegisterEvent("UNIT_AURA")
+		this:RegisterEvent("UNIT_PORTRAIT_UPDATE")
+		this:RegisterEvent("UNIT_MODEL_CHANGED")
 		this:RegisterEvent("SPELLS_CHANGED")
 		for e in pairs(HEALTH_EVENTS) do this:RegisterEvent(e) end
 	elseif event == "PLAYER_ENTERING_WORLD" then
@@ -821,7 +933,10 @@ driver:SetScript("OnEvent", function()
 	elseif event == "RAID_TARGET_UPDATE" then
 		for i = 1, shown do UpdateCard(cards[i]) end
 	elseif arg1 and unitCard[arg1] then
-		if event == "UNIT_AURA" then UpdateDebuff(unitCard[arg1]) else UpdateCard(unitCard[arg1]) end
+		local card = unitCard[arg1]
+		if event == "UNIT_AURA" then UpdateDebuff(card)
+		elseif event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED" then UpdatePortrait(card, true)
+		else UpdateCard(card) end
 	end
 end)
 
@@ -839,6 +954,15 @@ driver:SetScript("OnUpdate", function()
 		Tick(full)
 	end
 
+	-- A few models per frame, so a full raid doesn't cause a hitch.
+	local loads = 0
+	for i = 1, shown do
+		if cards[i].modelDue and loads < 3 then
+			LoadModel(cards[i])
+			loads = loads + 1
+		end
+	end
+
 	-- Members under attack flash red.
 	pulse = pulse + arg1 * 6
 	if pulse > 6.2832 then pulse = pulse - 6.2832 end
@@ -853,7 +977,9 @@ end)
 ------------------------------------------------------------------------
 
 local SIZE_NAMES = { normal = "normal", compact = "compact", super = "super compact" }
-local BORDER_NAMES = { theme = "theme art", vines = "vines", none = "none" }
+local BORDER_NAMES = { theme = "theme art", vines = "thin", none = "none" }
+local RACES = { "nightelf", "human", "orc", "undead" }
+local RACE_NAMES = { nightelf = "Night Elf", human = "Human", orc = "Orc", undead = "Undead" }
 local options
 
 local function RefreshOptions()
@@ -870,6 +996,26 @@ end
 local function SetBorder(key)
 	db.border[size.key] = key
 	if active then ApplyTheme(currentHeight) end
+	RefreshOptions()
+end
+
+-- nil matches WIIIUI.
+local function SetRace(race)
+	db.race = race
+	if active then ApplyTheme(currentHeight) end
+	RefreshOptions()
+end
+
+local function RaceText()
+	return db.race and RACE_NAMES[db.race] or "Match WIIIUI"
+end
+
+local PORTRAITS = { "icon", "2d", "3d" }
+local PORTRAIT_NAMES = { icon = "Class icon", ["2d"] = "2D portrait", ["3d"] = "3D portrait" }
+
+local function SetPortrait(kind)
+	db.portrait = kind
+	for i = 1, shown do UpdatePortrait(cards[i]) end
 	RefreshOptions()
 end
 
@@ -935,6 +1081,20 @@ local function OptionCheck(template, side, text, x, y, onClick)
 	return b
 end
 
+-- fill(add) lists the choices with add(text, isChosen, onPick) each time it opens.
+local function OptionDropDown(title, y, fill)
+	OptionText(options, title, 12, 18, y - 9)
+	local menu = CreateFrame("Frame", "WIIIUI_RaidOption" .. title, options, "UIDropDownMenuTemplate")
+	menu:SetPoint("TOPLEFT", options, "TOPLEFT", 82, y)
+	UIDropDownMenu_Initialize(menu, function()
+		fill(function(text, chosen, pick)
+			UIDropDownMenu_AddButton({ text = text, checked = chosen and 1 or nil, func = pick })
+		end)
+	end)
+	UIDropDownMenu_SetWidth(120, menu)
+	return menu
+end
+
 local function OptionButton(text, width, x, y, onClick)
 	local b = CreateFrame("Button", "WIIIUI_RaidOptionButton" .. string.gsub(text, "[^%a%d]", ""), options, "UIPanelButtonTemplate")
 	b:SetWidth(width)
@@ -949,7 +1109,7 @@ local function OptionButton(text, width, x, y, onClick)
 end
 
 local function BuildOptions()
-	local W, H = 290, 318
+	local W, H = 290, 382
 	options = CreateFrame("Frame", "WIIIUI_RaidOptions", UIParent)
 	options:Hide()
 	options:SetFrameStrata("DIALOG")
@@ -970,7 +1130,7 @@ local function BuildOptions()
 		if testing then SetPreview(false) end
 	end)
 	table.insert(UISpecialFrames, "WIIIUI_RaidOptions")
-	VineBorder(options, {}, W, H)
+	local trim = {}
 
 	local close = CreateFrame("Button", "WIIIUI_RaidOptionsClose", options, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", options, "TOPRIGHT", -2, -2)
@@ -979,24 +1139,38 @@ local function BuildOptions()
 	OptionText(options, "Raid Frames", 16, 18, -14)
 
 	local sizes, borders, previews = {}, {}, {}
-	OptionText(options, "Size", 12, 18, -42)
-	sizes.normal = OptionCheck("UIRadioButtonTemplate", 16, "Normal", 18, -66, function() SetSize("normal") end)
-	sizes.compact = OptionCheck("UIRadioButtonTemplate", 16, "Compact", 98, -66, function() SetSize("compact") end)
-	sizes.super = OptionCheck("UIRadioButtonTemplate", 16, "Super compact", 180, -66, function() SetSize("super") end)
+	local race = OptionDropDown("Race", -38, function(add)
+		add("Match WIIIUI", db.race == nil, function() SetRace(nil) end)
+		for i = 1, table.getn(RACES) do
+			local key = RACES[i]
+			add(RACE_NAMES[key], db.race == key, function() SetRace(key) end)
+		end
+	end)
+	local portrait = OptionDropDown("Portrait", -68, function(add)
+		for i = 1, table.getn(PORTRAITS) do
+			local key = PORTRAITS[i]
+			add(PORTRAIT_NAMES[key], db.portrait == key, function() SetPortrait(key) end)
+		end
+	end)
 
-	local borderTitle = OptionText(options, "Border", 12, 18, -86)
-	borders.theme = OptionCheck("UIRadioButtonTemplate", 16, "Theme art", 18, -110, function() SetBorder("theme") end)
-	borders.vines = OptionCheck("UIRadioButtonTemplate", 16, "Vines", 98, -110, function() SetBorder("vines") end)
-	borders.none = OptionCheck("UIRadioButtonTemplate", 16, "None", 180, -110, function() SetBorder("none") end)
+	OptionText(options, "Size", 12, 18, -106)
+	sizes.normal = OptionCheck("UIRadioButtonTemplate", 16, "Normal", 18, -130, function() SetSize("normal") end)
+	sizes.compact = OptionCheck("UIRadioButtonTemplate", 16, "Compact", 98, -130, function() SetSize("compact") end)
+	sizes.super = OptionCheck("UIRadioButtonTemplate", 16, "Super compact", 180, -130, function() SetSize("super") end)
 
-	local background = OptionCheck("UICheckButtonTemplate", 24, "Dark background", 14, -136, SetBackground)
-	local party = OptionCheck("UICheckButtonTemplate", 24, "Show in 5-man groups", 14, -158, SetParty)
+	local borderTitle = OptionText(options, "Border", 12, 18, -150)
+	borders.theme = OptionCheck("UIRadioButtonTemplate", 16, "Theme art", 18, -174, function() SetBorder("theme") end)
+	borders.vines = OptionCheck("UIRadioButtonTemplate", 16, "Thin", 98, -174, function() SetBorder("vines") end)
+	borders.none = OptionCheck("UIRadioButtonTemplate", 16, "None", 180, -174, function() SetBorder("none") end)
 
-	local scaleTitle = OptionText(options, "Scale", 12, 18, -178)
+	local background = OptionCheck("UICheckButtonTemplate", 24, "Dark background", 14, -200, SetBackground)
+	local party = OptionCheck("UICheckButtonTemplate", 24, "Show in 5-man groups", 14, -222, SetParty)
+
+	local scaleTitle = OptionText(options, "Scale", 12, 18, -242)
 	local scale = CreateFrame("Slider", "WIIIUI_RaidOptionScale", options, "OptionsSliderTemplate")
 	scale:SetWidth(W - 40)
 	scale:SetHeight(17)
-	scale:SetPoint("TOPLEFT", options, "TOPLEFT", 20, -194)
+	scale:SetPoint("TOPLEFT", options, "TOPLEFT", 20, -258)
 	scale:SetMinMaxValues(0.5, 2)
 	scale:SetValueStep(0.05)
 	getglobal("WIIIUI_RaidOptionScaleText"):SetText("")
@@ -1007,18 +1181,21 @@ local function BuildOptions()
 		if not refreshing then SetScale(math.floor(this:GetValue() * 20 + 0.5) / 20) end
 	end)
 
-	OptionText(options, "Preview", 12, 18, -228)
+	OptionText(options, "Preview", 12, 18, -292)
 	local x = 18
 	for _, count in ipairs({ 5, 10, 25, 40 }) do
 		local n = count
-		previews[n] = OptionButton(tostring(n), 46, x, -244, function() SetPreview(n) end)
+		previews[n] = OptionButton(tostring(n), 46, x, -308, function() SetPreview(n) end)
 		x = x + 50
 	end
-	OptionButton("Off", 46, x, -244, function() SetPreview(false) end)
-	OptionButton("Reset position and scale", 170, 18, -272, ResetPlace)
-	OptionText(options, "Shift-drag the panel's top edge to move it.", 9, 18, -298, 0.7, 0.7, 0.7)
+	OptionButton("Off", 46, x, -308, function() SetPreview(false) end)
+	OptionButton("Reset position and scale", 170, 18, -336, ResetPlace)
+	OptionText(options, "Shift-drag the panel's top edge to move it.", 9, 18, -362, 0.7, 0.7, 0.7)
 
 	options.Refresh = function()
+		UIDropDownMenu_SetText(RaceText(), race)
+		UIDropDownMenu_SetText(PORTRAIT_NAMES[db.portrait], portrait)
+		ThinBorder(options, trim, Race(), W, H)
 		local border = Border()
 		for key, b in pairs(sizes) do b:SetChecked(key == size.key and 1 or nil) end
 		for key, b in pairs(borders) do b:SetChecked(key == border and 1 or nil) end
@@ -1071,7 +1248,22 @@ SlashCmdList["WIIIUIRAID"] = function(msg)
 	elseif cmd == "compact" or cmd == "super" then
 		SetSize(size.key == cmd and "normal" or cmd)
 		Print(SIZE_NAMES[size.key] .. " size." .. (size.names and "" or " Hover a member for their name."))
+	elseif cmd == "race" then
+		local pick
+		for i = 1, table.getn(RACES) do
+			if arg ~= "" and string.find(RACES[i], arg, 1, true) == 1 then pick = RACES[i] end
+		end
+		if pick or arg == "auto" then
+			SetRace(pick)
+			Print("race: " .. RaceText() .. ".")
+		else
+			Print("race: " .. RaceText() .. ". Choose with /wc3rf race auto, nightelf, human, orc or undead.")
+		end
+	elseif cmd == "portrait" then
+		if PORTRAIT_NAMES[arg] then SetPortrait(arg) end
+		Print("portrait: " .. PORTRAIT_NAMES[db.portrait] .. "." .. (PORTRAIT_NAMES[arg] and "" or " Choose with /wc3rf portrait icon, 2d or 3d."))
 	elseif cmd == "border" then
+		if arg == "thin" then arg = "vines" end
 		SetBorder(BORDER_NAMES[arg] and arg or NEXT_BORDER[Border()])
 		Print("border for the " .. SIZE_NAMES[size.key] .. " size: " .. BORDER_NAMES[Border()] .. ".")
 	elseif cmd == "background" then
@@ -1085,6 +1277,6 @@ SlashCmdList["WIIIUIRAID"] = function(msg)
 		Print("position and scale reset.")
 	else
 		Print("/wc3rf opens the options. Click a member to target, Alt-click to assist, right-click for the menu.")
-		Print("Commands: test [1-40], compact, super, border [theme, vines, none], background, party, scale [0.5-2], reset")
+		Print("Commands: test [1-40], compact, super, race [auto, nightelf, human, orc, undead], portrait [icon, 2d, 3d], border [theme, thin, none], background, party, scale [0.5-2], reset")
 	end
 end

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- Race dropdown: Night Elf, Human, Orc, Undead, or match WIIIUI automatically (also `/wc3rf race`)
+- The vine border is now "Thin", with its own art for each race: vines, castle stone, spiked iron or bones
+- Portrait dropdown: class icon, 2D portrait or 3D portrait (also `/wc3rf portrait`), with class-coloured frames
+- The options window's border matches the race
+- The undead skull no longer covers the first group's number
+
 ## 1.1.0
 
 First public release.
