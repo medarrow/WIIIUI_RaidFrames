@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+
+- Pets: show them next to their owner or in their own window (off by default; also `/wc3rf pets`)
+- Pets work like members: click to target, range fading, aggro flash, debuffs and raid marks
+- Portrait inset slider: how far the pictures sit inside their frames (also `/wc3rf inset`)
+- New options window: sections down the side and a scrolling list of settings
+- New settings: class-coloured health bars, how faded out-of-range members are, how dark the background is, position lock, and switches for names, mana bars, raid marks, debuffs, group numbers, tooltips, the attack flash and the Trueshot Aura prompt
+- The Feign Death prompt now shows for the first 5 seconds of an attack instead of the whole time, and never while you're feigning. You can change it back or turn it off
+
 ## 1.3.0
 
 - Turtle's own raid frames are now hidden while this panel is shown, like the default party frames. Their settings aren't changed

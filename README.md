@@ -9,6 +9,7 @@ Party and raid frames for WoW 1.12 (Turtle WoW, RavenCraft) that look like Warcr
 - Class icons with health and mana bars, one row per raid group, from 5 to 40 players
 - Fits every WIIIUI race: Night Elf, Human, Orc or Undead. It matches your WIIIUI theme by itself, or you can pick one
 - Class icons, 2D portraits or live 3D portraits
+- Pets next to their owner or in their own window
 - Three sizes, plus a thin border for each race or no border at all
 - Extra prompts for hunters: Trueshot Aura and Feign Death
 
@@ -39,18 +40,42 @@ The default party frames and Turtle's own raid frames are hidden while this pane
 - Green background: your target. Flashing red frame: an enemy is attacking them.
 - Faded: more than 40 yards away (28 without ClassicAPI).
 - Trueshot icon on you: your aura is off. On someone in your group: they're too far away to get it.
-- Feign Death icon on you: something is attacking you and Feign Death is ready.
+- Feign Death icon on you: a reminder that something is attacking you and Feign Death is ready. It goes away after 5 seconds. (If you *are* feigning, it says "Feign" instead.)
 - Also raid marks, the first debuff, and Dead / Off (offline) / Feign.
 
 ## Options
 Type `/wc3rf`, or right-click the panel's top edge, to open the options window:
+
+**Look**
 - **Race:** Match WIIIUI, Night Elf, Human, Orc or Undead. This only changes the raid frames, not WIIIUI itself.
-- **Portrait:** Class icon, 2D portrait or 3D portrait. Portraits get a class-coloured frame. Members too far away for the game to show use their class icon, and dead members use the 2D portrait. In a preview, every portrait is your own character.
-- **Size:** Normal, Compact (no names), or Super compact (icons and health bars only; D = dead, O = offline, F = feigning). Hover a member to see their name.
 - **Border:** Theme art (needs WIIIUI), Thin (vines, stone, iron or bones, depending on the race), or None. Each size remembers its own choice.
+- **Dark background**, and how dark it is
+
+**Layout**
+- **Size:** Normal, Compact (no names), or Super compact (icons and health bars only; D = dead, O = offline, F = feigning). Hover a member to see their name.
+- **Scale**, **Show in 5-man groups**, **Group numbers**, **Lock position**
 - **Replace the default frames:** hides the default party frames and Turtle's raid frames while this panel is shown. Untick it to see both. Their own settings aren't changed.
-- **Dark background**, **Show in 5-man groups** and **Scale**
-- **Preview** with 5, 10, 25 or 40 pretend members. Closing the window ends it.
+
+**Portraits**
+- **Portrait:** Class icon, 2D portrait or 3D portrait. Portraits get a class-coloured frame. Members too far away for the game to show use their class icon, and dead members use the 2D portrait. In a preview, every portrait is your own character.
+- **Portrait inset:** how far the pictures sit inside their frames, from 0 to 6 (normally 2). This includes class icons and pets.
+
+**Pets**
+- Off, Next to owner, or Separate window. Pets have their owner's class colour. The window starts under the main panel; shift-drag its top edge to put it anywhere. It uses the thin border.
+
+**Bars and text**
+- **Health bars:** By health (green to red) or Class colour
+- **Mana bars**, **Names** (normal size only), **Tooltips**
+
+**Alerts**
+- **Flash if attacked**, **Debuffs**, **Raid marks**
+- **Out of range:** how visible members are when they're too far away
+
+**Hunter**
+- **Feign Death:** the prompt can show for the first 5 seconds of an attack, for as long as you're attacked, or never.
+- **Trueshot prompt**
+
+**Preview** shows 5, 10, 25 or 40 pretend members. Closing the window ends it.
 
 ![The options window](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/options.jpg)
 
@@ -61,6 +86,14 @@ Each race with theme art (left) and the thin border (right):
 2D portraits at each size, shown here with the stock race pictures:
 
 ![2D portraits](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/portraits.jpg)
+
+Pets next to their owner or in their own window:
+
+![Pets next to their owner, and in a separate window](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/pets.jpg)
+
+Portrait inset:
+
+![Portrait inset at 0, 2 and 5](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/inset.jpg)
 
 Every size with the thin border (top) and theme art (bottom):
 
@@ -76,6 +109,12 @@ Everything in the window also has a command:
 - `/wc3rf race orc`: pick a race; `/wc3rf race auto` matches WIIIUI
 - `/wc3rf portrait 3d`: also `2d` or `icon`
 - `/wc3rf replace`: replace the default frames, or leave them alone
+- `/wc3rf pets owner`: also `window` or `off`
+- `/wc3rf inset 3`: portrait inset, 0 to 6
+- `/wc3rf health class`: class-coloured health bars; `/wc3rf health health` for green to red
+- `/wc3rf feign off`: also `brief` (5 seconds) or `always`
+- `/wc3rf names`, `mana`, `marks`, `debuffs`, `numbers`, `tooltips`, `flash`, `trueshot`, `lock`: on or off
+- `/wc3rf fade 45`, `/wc3rf dark 80`: out-of-range and background strength, 10 to 100
 - `/wc3rf border`: next border, or name one: `/wc3rf border none`
 - `/wc3rf background`, `/wc3rf party`: on or off
 - `/wc3rf scale 1.2`: 0.5 to 2

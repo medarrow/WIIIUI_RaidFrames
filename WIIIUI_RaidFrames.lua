@@ -14,11 +14,16 @@ local FEIGN    = "ability_rogue_feigndeath"
 -- Super compact also drops the mana bar. "border" is what each size starts with;
 -- /wc3rf border changes it for the current size.
 local NORMAL = { key = "normal", gutter = 12, pad = 6, w = 48, h = 50, icon = 28, badge = 13, status = 9,
-	health = 5, healthY = -31, power = 2, powerY = -37, names = true }
+	health = 5, healthY = -31, power = 2, powerY = -37, names = true, margin = 8 }
 local COMPACT = { key = "compact", gutter = 12, pad = 6, w = 28, h = 31, icon = 21, badge = 10, status = 7,
 	health = 4, healthY = -23, power = 1, powerY = -28 }
 local SUPER = { key = "super", gutter = 13, pad = 5, w = 20, h = 22, icon = 16, badge = 9, status = 8,
 	health = 3, healthY = -17, letters = true, border = "vines" }
+-- Pets next to their owner: smaller, with the bars lined up. "drop" is how far down
+-- they start, "near" how much closer to their owner they sit.
+NORMAL.pet = { drop = 8, near = 4, w = 24, h = 42, icon = 20, badge = 9, status = 7, health = 5, healthY = -23, power = 2, powerY = -29 }
+COMPACT.pet = { drop = 5, near = 3, w = 19, h = 26, icon = 16, badge = 8, status = 6, health = 4, healthY = -18, power = 1, powerY = -23 }
+SUPER.pet = { drop = 4, near = 2, w = 15, h = 18, icon = 12, badge = 7, status = 7, health = 3, healthY = -13, letters = true }
 local size = NORMAL
 local db
 
@@ -30,8 +35,26 @@ local function Border()
 	return db.border[size.key] or size.border or "theme"
 end
 
+-- A size without the parts that are switched off, and without the space they took.
+local function Trimmed(base)
+	local s = {}
+	for key, value in pairs(base) do s[key] = value end
+	s.nameY = -40
+	if s.power and not db.mana then
+		s.h, s.nameY = s.h - s.power - 1, s.nameY + s.power + 1
+		s.power = nil
+	end
+	if s.names and not db.names then
+		s.names, s.h = nil, s.h - 9
+	end
+	return s
+end
+
 local function PickSize()
-	size = (db.compact == "super" and SUPER) or (db.compact and COMPACT) or NORMAL
+	local base = (db.compact == "super" and SUPER) or (db.compact and COMPACT) or NORMAL
+	size = Trimmed(base)
+	size.pet = Trimmed(base.pet)
+	if not db.numbers then size.gutter = size.pad end
 end
 local TICK, FULL_REFRESH = 0.25, 2
 
@@ -41,6 +64,21 @@ local CLASS_COORDS = {
 	HUNTER  = {0, 0.25, 0.25, 0.5},   SHAMAN  = {0.25, 0.5, 0.25, 0.5},
 	PRIEST  = {0.5, 0.75, 0.25, 0.5}, WARLOCK = {0.75, 1, 0.25, 0.5},
 	PALADIN = {0, 0.25, 0.5, 0.75},
+}
+
+-- From the client's own pet family list, which has no icons for demons.
+local PET_ICONS = {
+	["Wolf"] = "Ability_Hunter_Pet_Wolf", ["Cat"] = "Ability_Hunter_Pet_Cat", ["Spider"] = "Ability_Hunter_Pet_Spider",
+	["Bear"] = "Ability_Hunter_Pet_Bear", ["Boar"] = "Ability_Hunter_Pet_Boar", ["Crocolisk"] = "Ability_Hunter_Pet_Crocolisk",
+	["Carrion Bird"] = "Ability_Hunter_Pet_Vulture", ["Crab"] = "Ability_Hunter_Pet_Crab", ["Gorilla"] = "Ability_Hunter_Pet_Gorilla",
+	["Raptor"] = "Ability_Hunter_Pet_Raptor", ["Tallstrider"] = "Ability_Hunter_Pet_TallStrider", ["Scorpid"] = "Ability_Hunter_Pet_Scorpid",
+	["Turtle"] = "Ability_Hunter_Pet_Turtle", ["Bat"] = "Ability_Hunter_Pet_Bat", ["Hyena"] = "Ability_Hunter_Pet_Hyena",
+	["Owl"] = "Ability_Hunter_Pet_Owl", ["Wind Serpent"] = "Ability_Hunter_Pet_WindSerpent", ["Dragonhawk"] = "Ability_Hunter_Pet_DragonHawk",
+	["Ravager"] = "Ability_Hunter_Pet_Ravager", ["Warp Stalker"] = "Ability_Hunter_Pet_WarpStalker", ["Serpent"] = "Ability_Hunter_Pet_Serpent1",
+	["Fox"] = "ability_hunter_aspectofthefox", ["Plagued"] = "ability_creature_disease_04", ["Horse"] = "ability_mount_ridinghorse",
+	["Moth"] = "Ability_Hunter_Pet_Bat",
+	["Imp"] = "Spell_Shadow_SummonImp", ["Voidwalker"] = "Spell_Shadow_SummonVoidWalker", ["Succubus"] = "Spell_Shadow_SummonSuccubus",
+	["Incubus"] = "Spell_Shadow_SummonSuccubus", ["Felhunter"] = "Spell_Shadow_SummonFelHunter", ["Felguard"] = "Spell_Shadow_SummonFelGuard",
 }
 
 -- Trueshot Aura only gives attack power, so these never need it.
@@ -56,15 +94,16 @@ local THEMES = {
 	undead   = { beam = {512, 64, 0, 295, 1, 64},    side = {32, 512, 0, 32, 0, 512},   sideW = 8,  drop = 13, shift = -12 },
 }
 
-local cards, unitCard, nameCard = {}, {}, {}
+-- "cards" and "petCards" hold every card made so far; "live" is the ones on screen.
+local cards, petCards, live, unitCard, nameCard = {}, {}, {}, {}, {}
 local shown = 0
 local active, testing = false, false
 local isHunter, trueshotSlot, feignSlot
-local currentHeight, currentLook
+local currentWidth, currentHeight, currentLook, petWidth, petHeight, petLook
 local spellsDirty, rosterDirty = true, true
-local root, beam, handle, dropdown
+local root, beam, handle, dropdown, petRoot
 local ToggleOptions
-local sides, thin = {}, {}
+local sides, thin, petThin = {}, {}, {}
 
 local function Print(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff7fd44cWC3 Raid Frames:|r " .. msg)
@@ -97,13 +136,14 @@ end
 local function ReadUnit(card)
 	if card.fake then return card.fake end
 	local u, s = card.unit, card.state
-	s.online = UnitIsConnected(u)
+	-- Pets can't be offline, and the client may say they aren't connected.
+	s.online = card.pet or UnitIsConnected(u)
 	s.hp, s.hpMax = UnitHealth(u), UnitHealthMax(u)
 	s.mp, s.mpMax, s.power = UnitMana(u), UnitManaMax(u), UnitPowerType(u)
 	s.feign, s.dead = false, false
 	if UnitIsDeadOrGhost(u) then
 		-- A feigning hunter looks dead to the client but keeps their buffs.
-		if card.class == "HUNTER" and HasBuff(u, FEIGN) then
+		if card.class == "HUNTER" and not card.pet and HasBuff(u, FEIGN) then
 			s.feign = true
 		else
 			s.dead = true
@@ -131,7 +171,7 @@ local function LoadModel(card)
 		card.model = model
 	end
 	model:Show()
-	model:SetUnit(card.fake and "player" or card.unit)
+	model:SetUnit(card.fake and (card.pet and "pet" or "player") or card.unit)
 	if model.SetPortraitZoom then
 		model:SetPortraitZoom(1)
 	else
@@ -140,19 +180,29 @@ local function LoadModel(card)
 	end
 end
 
+-- The family isn't known while the pet is too far away, so this can change later.
+local function PetIcon(card)
+	local family = card.fake and card.fake.family
+	if not card.fake then family = UnitCreatureFamily(card.unit) end
+	return "Interface\\Icons\\" .. (PET_ICONS[family or ""]
+		or (card.class == "WARLOCK" and "Spell_Shadow_AntiShadow" or "Ability_Hunter_BeastCall"))
+end
+
 -- Shows the class icon, 2D face or 3D model. Does nothing if it's already right,
 -- unless fresh is set (the player's looks changed).
 local function UpdatePortrait(card, fresh)
 	local kind, unit = db.portrait, card.unit
 	if card.fake then
-		unit = "player"
-	elseif kind ~= "icon" and not (UnitIsConnected(unit) and UnitIsVisible(unit)) then
+		unit = card.pet and "pet" or "player"
+		if card.pet and not UnitExists("pet") then kind = "icon" end
+	elseif kind ~= "icon" and not ((card.pet or UnitIsConnected(unit)) and UnitIsVisible(unit)) then
 		-- Too far away: the client has no model to show.
 		kind = "icon"
 	end
 	if kind == "3d" and card.away then kind = "2d" end
 
-	local face = kind .. unit .. (card.name or "") .. (card.class or "")
+	local petIcon = card.pet and kind == "icon" and PetIcon(card)
+	local face = kind .. unit .. (card.name or "") .. (card.class or "") .. (petIcon or "")
 	if face == card.face and not (fresh and kind ~= "icon") then return end
 	card.face = face
 
@@ -169,6 +219,9 @@ local function UpdatePortrait(card, fresh)
 		SetPortraitTexture(icon, unit)
 		-- The client's portraits are round; this is the square inside.
 		icon:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+	elseif petIcon then
+		icon:SetTexture(petIcon)
+		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	else
 		local coords = CLASS_COORDS[card.class or ""]
 		if coords then
@@ -182,7 +235,8 @@ local function UpdatePortrait(card, fresh)
 	end
 
 	-- A face doesn't tell you the class, so portraits get a class-coloured frame.
-	if db.portrait ~= "icon" and color then
+	-- Pets get their owner's colour.
+	if (db.portrait ~= "icon" or card.pet) and color then
 		card.frame:SetTexture(ART .. "ring")
 		card.r, card.g, card.b = color.r, color.g, color.b
 	else
@@ -219,19 +273,25 @@ local function UpdateCard(card)
 		card.icon:SetVertexColor(0.35, 0.35, 0.35)
 	else
 		card.health:SetValue(pct)
-		card.health:SetStatusBarColor(HealthColor(pct))
+		local color = db.health == "class" and RAID_CLASS_COLORS[card.class or ""]
+		if color then
+			card.health:SetStatusBarColor(color.r, color.g, color.b)
+		else
+			card.health:SetStatusBarColor(HealthColor(pct))
+		end
 		local maxMp = s.mpMax or 0
 		card.power:SetValue(maxMp > 0 and (s.mp or 0) / maxMp or 0)
 		if s.power == 1 then card.power:SetStatusBarColor(0.85, 0.1, 0.1)
+		elseif s.power == 2 then card.power:SetStatusBarColor(1, 0.5, 0.25)
 		elseif s.power == 3 then card.power:SetStatusBarColor(0.95, 0.85, 0.15)
 		else card.power:SetStatusBarColor(0.15, 0.35, 1) end
 		card.icon:SetVertexColor(1, 1, 1)
 	end
 	-- Only the first letter fits on super compact icons.
-	if label and size.letters then label = string.sub(label, 1, 1) end
+	if label and card.layout.letters then label = string.sub(label, 1, 1) end
 	card.status:SetText(label or "")
 
-	if s.mark then
+	if s.mark and db.marks then
 		SetRaidTargetIconTexture(card.mark, s.mark)
 		card.mark:Show()
 	else
@@ -243,7 +303,7 @@ end
 local function UpdateDebuff(card)
 	local texture, count
 	if card.fake then texture = card.fake.debuff else texture, count = UnitDebuff(card.unit, 1) end
-	if texture and not card.away then
+	if texture and db.debuffs and not card.away then
 		card.debuff:SetTexture(texture)
 		card.debuff:Show()
 		card.count:SetText((count and count > 1) and count or "")
@@ -255,7 +315,7 @@ end
 
 local function UpdateTarget()
 	for i = 1, shown do
-		local card = cards[i]
+		local card = live[i]
 		local on
 		if card.fake then on = card.fake.target
 		else on = UnitExists("target") and UnitIsUnit("target", card.unit) end
@@ -264,7 +324,8 @@ local function UpdateTarget()
 end
 
 local function OpenMenu(card)
-	if card.fake then return end
+	-- The game has no menu for other people's pets.
+	if card.fake or (card.pet and not UnitIsUnit(card.unit, "pet")) then return end
 	dropdown.card = card
 	HideDropDownMenu(1)
 	ToggleDropDownMenu(1, nil, dropdown, "cursor")
@@ -274,6 +335,10 @@ local function InitMenu()
 	local card = dropdown and dropdown.card
 	if not card or not card.unit then return end
 	local unit = card.unit
+	if card.pet then
+		UnitPopup_ShowMenu(dropdown, "PET", "pet")
+		return
+	end
 	if UnitIsUnit(unit, "player") then
 		UnitPopup_ShowMenu(dropdown, "SELF", "player")
 		return
@@ -307,6 +372,7 @@ end
 local function Card_OnEnter()
 	if this.fake or not this.unit then return end
 	if SetMouseoverUnit then SetMouseoverUnit(this.unit) end
+	if not db.tooltips then return end
 	GameTooltip_SetDefaultAnchor(GameTooltip, this)
 	GameTooltip:SetUnit(this.unit)
 	GameTooltip:Show()
@@ -339,39 +405,45 @@ local function Square(region, side)
 	region:SetHeight(side)
 end
 
-local function SizeBar(bar, card, y, height)
-	bar:SetWidth(size.w - (size.names and 8 or 4))
+local function SizeBar(bar, card, size, y, height)
+	bar:SetWidth(size.w - (size.margin or 4))
 	bar:SetHeight(height)
 	bar:ClearAllPoints()
 	bar:SetPoint("TOP", card, "TOP", 0, y)
 end
 
-local function SizeCard(card)
-	if card.layout == size then return end
-	card.layout = size
+local function SizeCard(card, size)
+	if card.layout == size and card.inset == db.inset then return end
+	card.layout, card.inset = size, db.inset
 	card:SetWidth(size.w)
 	card:SetHeight(size.h)
-	Square(card.icon, size.icon - 4)
+	-- Always leave enough of the picture to recognise on the smallest icons.
+	Square(card.icon, math.max(size.icon * 0.4, size.icon - 2 * db.inset))
+	Square(card.back, size.icon - 3)
 	Square(card.frame, size.icon)
-	if card.model and card.model.RefreshCamera then card.model:RefreshCamera() end
+	if card.model then
+		if card.model.RefreshCamera then card.model:RefreshCamera() else card.cameraDue = 4 end
+	end
 	Square(card.mark, size.badge)
 	Square(card.debuff, size.badge - 1)
 	Square(card.hint, size.badge + 1)
 	card.debuff:ClearAllPoints()
 	card.debuff:SetPoint("TOPRIGHT", card, "TOPRIGHT", -2, -size.icon + size.badge - 1)
 	Font(card.status, size.status)
-	SizeBar(card.health, card, size.healthY, size.health)
+	SizeBar(card.health, card, size, size.healthY, size.health)
 	if size.power then
-		SizeBar(card.power, card, size.powerY, size.power)
+		SizeBar(card.power, card, size, size.powerY, size.power)
 		card.power:Show()
 	else
 		card.power:Hide()
 	end
+	card.label:ClearAllPoints()
+	card.label:SetPoint("TOP", card, "TOP", 0, size.nameY)
 	if size.names then card.label:Show() else card.label:Hide() end
 end
 
-local function MakeCard(index)
-	local card = CreateFrame("Button", "WIIIUI_RaidCard" .. index, root)
+local function MakeCard(pool, name, index)
+	local card = CreateFrame("Button", name .. index, root)
 	card.state = {}
 
 	card.select = card:CreateTexture(nil, "BACKGROUND")
@@ -380,9 +452,12 @@ local function MakeCard(index)
 	card.select:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -1, 1)
 	card.select:Hide()
 
-	card.icon = card:CreateTexture(nil, "BORDER")
+	-- Fills the gap when the picture is inset from its frame.
+	card.back = card:CreateTexture(nil, "BORDER")
+	card.back:SetTexture(0, 0, 0, 1)
+
+	card.icon = card:CreateTexture(nil, "ARTWORK")
 	card.icon:SetTexture(CLASS_ICONS)
-	card.icon:SetPoint("TOP", card, "TOP", 0, -3)
 
 	-- Everything drawn on top of the portrait sits on its own frame, above the 3D model.
 	local over = CreateFrame("Frame", nil, card)
@@ -392,6 +467,8 @@ local function MakeCard(index)
 	card.frame = over:CreateTexture(nil, "ARTWORK")
 	card.frame:SetTexture(ART .. "frame")
 	card.frame:SetPoint("TOP", card, "TOP", 0, -1)
+	card.back:SetPoint("CENTER", card.frame, "CENTER", 0, 0)
+	card.icon:SetPoint("CENTER", card.frame, "CENTER", 0, 0)
 
 	card.status = over:CreateFontString(nil, "OVERLAY")
 	Font(card.status, 9)
@@ -424,13 +501,12 @@ local function MakeCard(index)
 	Font(card.label, 8)
 	card.label:SetWidth(NORMAL.w)
 	card.label:SetHeight(9)
-	card.label:SetPoint("TOP", card, "TOP", 0, -40)
 
 	card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	card:SetScript("OnClick", Card_OnClick)
 	card:SetScript("OnEnter", Card_OnEnter)
 	card:SetScript("OnLeave", Card_OnLeave)
-	cards[index] = card
+	pool[index] = card
 	return card
 end
 
@@ -514,22 +590,36 @@ local function ThinBorder(frame, pool, race, width, height)
 	end
 end
 
-local function ApplyTheme(height)
+-- The pet window is too small for the beam, so it gets the thin border instead.
+local function ApplyPetTheme()
+	if not petWidth then return end
+	local border, race = Border(), Race()
+	local look = race .. petWidth .. "x" .. petHeight .. border .. (db.nobg and "clear" or db.dark)
+	if look == petLook then return end
+	petLook = look
+	petRoot:SetBackdropColor(0, 0, 0, db.nobg and 0 or db.dark)
+	for i = 1, table.getn(petThin) do petThin[i]:Hide() end
+	if border ~= "none" then ThinBorder(petRoot, petThin, race, petWidth, petHeight) end
+end
+
+local function ApplyTheme()
+	ApplyPetTheme()
+	local width, height = currentWidth, currentHeight
 	local name = ThemeName()
 	local border = Border()
-	local look = name .. height .. size.key .. border .. (db.nobg and "clear" or "dark")
+	local look = name .. width .. "x" .. height .. size.key .. border .. (db.nobg and "clear" or db.dark)
 	if look == currentLook then return end
-	currentHeight, currentLook = height, look
+	currentLook = look
 
 	for i = 1, table.getn(sides) do sides[i]:Hide() end
 	for i = 1, table.getn(thin) do thin[i]:Hide() end
 	-- The drag strip: the whole beam, or just the top edge.
 	handle:SetHeight(border == "theme" and 24 or TRIM)
-	root:SetBackdropColor(0, 0, 0, db.nobg and 0 or 0.8)
+	root:SetBackdropColor(0, 0, 0, db.nobg and 0 or db.dark)
 	root:SetBackdropBorderColor(0.45, 0.42, 0.36, (border == "theme" and not db.nobg) and 1 or 0)
 	if border ~= "theme" then
 		beam:Hide()
-		if border == "vines" then ThinBorder(root, thin, Race(), PanelWidth(size), height) end
+		if border == "vines" then ThinBorder(root, thin, Race(), width, height) end
 		return
 	end
 	if not IsAddOnLoaded("WIIIUI") then
@@ -541,11 +631,12 @@ local function ApplyTheme(height)
 	local art = info.beam
 	-- A narrower panel gets a proportionally smaller beam and trim.
 	local k = PanelWidth(size) / PanelWidth(NORMAL)
-	local beamW, sideW = (PanelWidth(NORMAL) + 28) * k, info.sideW * k
+	local beamW, sideW = width + 28 * k, info.sideW * k
 	beam:SetTexture(WC3 .. name .. "\\actionbar\\ext1")
 	Crop(beam, art, 0, 1, 0, 1)
 	beam:SetWidth(beamW)
-	beam:SetHeight(beamW * (art[6] - art[5]) / (art[4] - art[3]))
+	-- Pets next to their owners widen the panel; the beam gets longer, not thicker.
+	beam:SetHeight((PanelWidth(size) + 28 * k) * (art[6] - art[5]) / (art[4] - art[3]))
 	beam:ClearAllPoints()
 	beam:SetPoint("BOTTOM", root, "TOP", (info.shift or 0) * k, -info.drop * k)
 	beam:Show()
@@ -591,6 +682,25 @@ local function Place()
 	end
 end
 
+-- Under the main panel until it's been moved.
+local function PlacePets()
+	petRoot:SetScale(db.scale)
+	petRoot:ClearAllPoints()
+	if db.petx then
+		petRoot:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db.petx / db.scale, db.pety / db.scale)
+	else
+		petRoot:SetPoint("TOPLEFT", root, "BOTTOMLEFT", 0, -16)
+	end
+end
+
+local function StopPetDrag()
+	if not petRoot.moving then return end
+	petRoot.moving = nil
+	petRoot:StopMovingOrSizing()
+	db.petx, db.pety = petRoot:GetLeft() * db.scale, petRoot:GetTop() * db.scale
+	PlacePets()
+end
+
 local function StopDrag()
 	if not root.moving then return end
 	root.moving = nil
@@ -628,6 +738,34 @@ local function RestoreDefaults()
 	end
 end
 
+-- The strip along a panel's top edge: shift-drag to move, right-click for options.
+local function MakeHandle(frame, stop)
+	local h = CreateFrame("Frame", nil, frame)
+	h:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, -5)
+	h:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, -5)
+	h:SetHeight(24)
+	h:EnableMouse(true)
+	h:RegisterForDrag("LeftButton")
+	h:SetScript("OnDragStart", function()
+		if IsShiftKeyDown() and not db.locked then
+			frame.moving = true
+			frame:StartMoving()
+		end
+	end)
+	h:SetScript("OnDragStop", stop)
+	h:SetScript("OnHide", stop)
+	h:SetScript("OnMouseUp", function()
+		if arg1 == "RightButton" then ToggleOptions() end
+	end)
+	h:SetScript("OnEnter", function()
+		GameTooltip:SetOwner(this, "ANCHOR_TOPLEFT")
+		GameTooltip:SetText((db.locked and "" or "Shift-drag to move\n") .. "Right-click for options")
+		GameTooltip:Show()
+	end)
+	h:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return h
+end
+
 local function Build()
 	root = CreateFrame("Frame", "WIIIUI_RaidPanel", UIParent)
 	root:SetFrameStrata("LOW")
@@ -646,29 +784,18 @@ local function Build()
 	root:Hide()
 
 	-- The beam is on its own frame so it draws over the cards' tops.
-	handle = CreateFrame("Frame", nil, root)
-	handle:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, -5)
-	handle:SetPoint("BOTTOMRIGHT", root, "TOPRIGHT", 0, -5)
-	handle:SetHeight(24)
-	handle:EnableMouse(true)
-	handle:RegisterForDrag("LeftButton")
-	handle:SetScript("OnDragStart", function()
-		if IsShiftKeyDown() then
-			root.moving = true
-			root:StartMoving()
-		end
-	end)
-	handle:SetScript("OnDragStop", StopDrag)
-	handle:SetScript("OnHide", StopDrag)
-	handle:SetScript("OnMouseUp", function()
-		if arg1 == "RightButton" then ToggleOptions() end
-	end)
-	handle:SetScript("OnEnter", function()
-		GameTooltip:SetOwner(this, "ANCHOR_TOPLEFT")
-		GameTooltip:SetText("Shift-drag to move\nRight-click for options")
-		GameTooltip:Show()
-	end)
-	handle:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	handle = MakeHandle(root, StopDrag)
+
+	petRoot = CreateFrame("Frame", "WIIIUI_RaidPetPanel", UIParent)
+	petRoot:SetFrameStrata("LOW")
+	petRoot:SetWidth(size.w)
+	petRoot:SetHeight(size.h)
+	petRoot:SetMovable(true)
+	petRoot:SetClampedToScreen(true)
+	petRoot:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", tile = true, tileSize = 16 })
+	petRoot:Hide()
+	MakeHandle(petRoot, StopPetDrag):SetHeight(TRIM)
+
 	beam = handle:CreateTexture(nil, "ARTWORK")
 
 	root.groups = {}
@@ -695,6 +822,7 @@ local function Build()
 		end
 	end
 	Place()
+	PlacePets()
 end
 
 ------------------------------------------------------------------------
@@ -716,8 +844,21 @@ local function TestRoster()
 		if i == 3 then s.hint = "Interface\\Icons\\Ability_TrueShot" end
 		if i == 4 then s.debuff = "Interface\\Icons\\Spell_Shadow_ShadowWordPain" end
 		table.insert(list, { fake = s, name = names[c], class = classes[c], group = math.floor((i - 1) / 5) + 1 })
+		if db.pets ~= "off" and (classes[c] == "HUNTER" or classes[c] == "WARLOCK") then
+			local hunter = classes[c] == "HUNTER"
+			table.insert(list, { pet = true, name = hunter and "Ashpaw" or "Zaljub", class = classes[c], group = math.floor((i - 1) / 5) + 1,
+				fake = { online = true, hp = 100 - seed * 0.5, hpMax = 100, mp = 80, mpMax = 100, power = hunter and 2 or 0,
+					range = s.range, family = hunter and "Cat" or "Voidwalker" } })
+		end
 	end
 	return list
+end
+
+-- Adds a member's pet right after them. Your own is always "pet", which gets every event.
+local function AddPet(list, unit, class, group)
+	if db.pets == "off" or not UnitExists(unit) then return end
+	if UnitIsUnit(unit, "pet") then unit = "pet" end
+	table.insert(list, { unit = unit, pet = true, name = UnitName(unit), class = class, group = group })
 end
 
 local function RealRoster()
@@ -728,20 +869,30 @@ local function RealRoster()
 			local name, _, group, _, _, class = GetRaidRosterInfo(i)
 			if name then
 				table.insert(list, { unit = "raid" .. i, name = name, class = class, group = group, raidIndex = i })
+				AddPet(list, "raidpet" .. i, class, group)
 			end
 		end
 	elseif GetNumPartyMembers() > 0 and db.party then
 		local _, class = UnitClass("player")
 		table.insert(list, { unit = "player", name = UnitName("player"), class = class, group = 1 })
+		AddPet(list, "pet", class, 1)
 		for i = 1, 4 do
 			local unit = "party" .. i
 			if GetPartyMember(i) then
 				_, class = UnitClass(unit)
 				table.insert(list, { unit = unit, name = UnitName(unit), class = class, group = 1 })
+				AddPet(list, "partypet" .. i, class, 1)
 			end
 		end
 	end
 	return list
+end
+
+local function ClearCards(pool, from)
+	for i = from, table.getn(pool) do
+		pool[i].unit, pool[i].face = nil, nil
+		pool[i]:Hide()
+	end
 end
 
 local function UpdateRoster()
@@ -752,22 +903,25 @@ local function UpdateRoster()
 	active = shown > 0
 	unitCard, nameCard = {}, {}
 
+	live = {}
 	if not active then
 		root:Hide()
-		for i = 1, table.getn(cards) do cards[i].unit = nil; cards[i].face = nil; cards[i]:Hide() end
+		petRoot:Hide()
+		ClearCards(cards, 1)
+		ClearCards(petCards, 1)
 		if wasActive and not db.keepdefault then RestoreDefaults() end
 		return
 	end
 
 	-- Empty groups take no space.
-	local filled, row, rows = {}, {}, 0
+	local filled, row, rows, widest = {}, {}, 0, 5 * size.w
 	for i = 1, shown do filled[list[i].group] = 0 end
 	for g = 1, 8 do
 		if filled[g] then rows = rows + 1; row[g] = rows end
 	end
 	for g = 1, 8 do
 		local fs = root.groups[g]
-		if row[g] and rows > 1 then
+		if row[g] and rows > 1 and db.numbers then
 			fs:ClearAllPoints()
 			fs:SetPoint("CENTER", root, "TOPLEFT", size.gutter / 2 + 2, -size.pad - (row[g] - 1) * size.h - size.icon / 2 - 1)
 			fs:SetText(g)
@@ -777,15 +931,34 @@ local function UpdateRoster()
 		end
 	end
 
+	local members, pets = 0, 0
 	for i = 1, shown do
 		local m = list[i]
-		local card = cards[i] or MakeCard(i)
-		SizeCard(card)
-		card.unit, card.fake, card.name, card.class = m.unit, m.fake, m.name, m.class
+		local card, layout, anchor, x, y = nil, size, root, nil, nil
+		if m.pet then
+			pets = pets + 1
+			card = petCards[pets] or MakeCard(petCards, "WIIIUI_RaidPetCard", pets)
+		else
+			members = members + 1
+			card = cards[members] or MakeCard(cards, "WIIIUI_RaidCard", members)
+		end
+		if m.pet and db.pets == "window" then
+			local line = math.floor((pets - 1) / 5)
+			anchor = petRoot
+			x, y = size.pad + (pets - 1 - line * 5) * size.w, -size.pad - line * size.h
+		else
+			if m.pet then layout = size.pet end
+			x = size.gutter + filled[m.group] - (layout.near or 0)
+			y = -size.pad - (row[m.group] - 1) * size.h - (layout.drop or 0)
+			filled[m.group] = filled[m.group] + layout.w
+			widest = math.max(widest, filled[m.group])
+		end
+		live[i] = card
+		card.unit, card.fake, card.name, card.class, card.pet = m.unit, m.fake, m.name, m.class, m.pet
 		card.group, card.raidIndex = m.group, m.raidIndex
+		SizeCard(card, layout)
 		card:ClearAllPoints()
-		card:SetPoint("TOPLEFT", root, "TOPLEFT", size.gutter + filled[m.group] * size.w, -size.pad - (row[m.group] - 1) * size.h)
-		filled[m.group] = filled[m.group] + 1
+		card:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, y)
 
 		local color = RAID_CLASS_COLORS[m.class or ""] or { r = 1, g = 1, b = 1 }
 		card.label:SetText(m.name or "")
@@ -793,19 +966,29 @@ local function UpdateRoster()
 
 		if m.unit then
 			unitCard[m.unit] = card
-			if m.name then nameCard[m.name] = card end
+			if m.name and not m.pet then nameCard[m.name] = card end
 		end
 		card.hint:Hide()
 		UpdateCard(card)
 		UpdateDebuff(card)
 		card:Show()
 	end
-	for i = shown + 1, table.getn(cards) do cards[i].unit = nil; cards[i].face = nil; cards[i]:Hide() end
+	ClearCards(cards, members + 1)
+	ClearCards(petCards, pets + 1)
 
-	local height = size.pad * 2 + rows * size.h
-	root:SetWidth(PanelWidth(size))
-	root:SetHeight(height)
-	ApplyTheme(height)
+	currentWidth, currentHeight = size.gutter + widest + size.pad, size.pad * 2 + rows * size.h
+	root:SetWidth(currentWidth)
+	root:SetHeight(currentHeight)
+	if db.pets == "window" and pets > 0 then
+		petWidth = size.pad * 2 + math.min(5, pets) * size.w
+		petHeight = size.pad * 2 + math.ceil(pets / 5) * size.h
+		petRoot:SetWidth(petWidth)
+		petRoot:SetHeight(petHeight)
+		petRoot:Show()
+	else
+		petRoot:Hide()
+	end
+	ApplyTheme()
 	UpdateTarget()
 	HideDefaults()
 	root:Show()
@@ -830,33 +1013,52 @@ end
 
 -- An enemy that a group member has targeted is attacking whoever it targets.
 local function FindAggro()
-	for i = 1, shown do cards[i].aggro = cards[i].fake and cards[i].fake.aggro end
+	for i = 1, shown do live[i].aggro = live[i].fake and live[i].fake.aggro end
 	if testing then return end
 	for i = 1, shown do
-		local enemy = cards[i].unit .. "target"
+		local enemy = live[i].unit .. "target"
 		if UnitExists(enemy) and UnitCanAttack("player", enemy) and UnitAffectingCombat(enemy) then
 			local victim = enemy .. "target"
 			if UnitExists(victim) and UnitIsPlayer(victim) then
 				local card = nameCard[UnitName(victim)]
 				if card then card.aggro = true end
+			elseif UnitExists(victim) then
+				-- Pets often share names, so compare the units themselves.
+				for k = 1, shown do
+					if live[k].pet and UnitIsUnit(live[k].unit, victim) then live[k].aggro = true end
+				end
 			end
 		end
 	end
 end
 
+-- Time to feign: something is attacking you and Feign Death is ready. "brief" stops
+-- after a few seconds; a gap in the attack starts it again.
+local FEIGN_SHOWN, FEIGN_GAP = 5, 3
+local feignStart, feignLast
+
+local function WantFeign(me)
+	if db.feign == "off" or not feignSlot or not me.aggro then return false end
+	if GetSpellCooldown(feignSlot, "spell") ~= 0 or HasBuff("player", FEIGN) then return false end
+	local now = GetTime()
+	if not feignLast or now - feignLast > FEIGN_GAP then feignStart = now end
+	feignLast = now
+	return db.feign == "always" or now - feignStart < FEIGN_SHOWN
+end
+
 local function UpdateHints()
-	for i = 1, shown do cards[i].wanted = cards[i].fake and cards[i].fake.hint end
+	for i = 1, shown do live[i].wanted = db.trueshot and live[i].fake and live[i].fake.hint end
 	if not testing and isHunter then
 		local me = nameCard[UnitName("player")]
 		if me and not UnitIsDeadOrGhost("player") then
-			if trueshotSlot then
+			if trueshotSlot and db.trueshot then
 				if not HasBuff("player", TRUESHOT) then
 					-- Your own aura is off: one prompt on yourself, not five.
 					me.wanted = "Interface\\Icons\\Ability_TrueShot"
 				else
 					for i = 1, shown do
-						local c = cards[i]
-						if c.group == me.group and c ~= me and not c.away and not NO_TRUESHOT[c.class]
+						local c = live[i]
+						if c.group == me.group and c ~= me and not c.pet and not c.away and not NO_TRUESHOT[c.class]
 							and UnitIsVisible(c.unit) and not HasBuff(c.unit, TRUESHOT) then
 							-- Too far from you to get it (45 yards).
 							c.wanted = "Interface\\Icons\\Ability_TrueShot"
@@ -864,14 +1066,11 @@ local function UpdateHints()
 					end
 				end
 			end
-			if me.aggro and feignSlot then
-				local start = GetSpellCooldown(feignSlot, "spell")
-				if start == 0 then me.wanted = "Interface\\Icons\\Ability_Rogue_FeignDeath" end
-			end
+			if WantFeign(me) then me.wanted = "Interface\\Icons\\Ability_Rogue_FeignDeath" end
 		end
 	end
 	for i = 1, shown do
-		local c = cards[i]
+		local c = live[i]
 		if c.wanted then
 			c.hint:SetTexture(c.wanted)
 			c.hint:Show()
@@ -886,19 +1085,27 @@ local function Tick(full)
 	FindAggro()
 	UpdateHints()
 	for i = 1, shown do
-		local c = cards[i]
-		if full then UpdateCard(c); UpdateDebuff(c) end
+		local c = live[i]
+		if full then
+			-- A new pet's name can arrive late.
+			if c.pet and c.unit then
+				c.name = UnitName(c.unit) or c.name
+				c.label:SetText(c.name or "")
+			end
+			UpdateCard(c)
+			UpdateDebuff(c)
+		end
 		local near
 		if c.fake then near = c.fake.range else near = InRange(c.unit) end
-		c:SetAlpha(near and 1 or 0.45)
+		c:SetAlpha(near and 1 or db.fade)
 		UpdatePortrait(c)
 		if c.cameraDue then
 			c.cameraDue = c.cameraDue > 1 and c.cameraDue - 1 or nil
 			if c.model:IsShown() then c.model:SetCamera(0) end
 		end
-		if not c.aggro then c.frame:SetVertexColor(c.r, c.g, c.b) end
+		if not (c.aggro and db.flash) then c.frame:SetVertexColor(c.r, c.g, c.b) end
 	end
-	ApplyTheme(currentHeight)
+	ApplyTheme()
 end
 
 ------------------------------------------------------------------------
@@ -911,6 +1118,11 @@ local HEALTH_EVENTS = {
 	UNIT_DISPLAYPOWER = true,
 }
 
+local DEFAULTS = {
+	party = true, names = true, mana = true, marks = true, debuffs = true, numbers = true, tooltips = true,
+	flash = true, trueshot = true, locked = false, feign = "brief", health = "health", fade = 0.45, dark = 0.8,
+}
+
 local driver = CreateFrame("Frame")
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
 driver:RegisterEvent("VARIABLES_LOADED")
@@ -919,10 +1131,17 @@ driver:SetScript("OnEvent", function()
 	if event == "VARIABLES_LOADED" then
 		if type(WIIIUI_RaidFramesDB) ~= "table" then WIIIUI_RaidFramesDB = {} end
 		db = WIIIUI_RaidFramesDB
-		if db.party == nil then db.party = true end
+		for key, value in pairs(DEFAULTS) do
+			if type(db[key]) ~= type(value) then db[key] = value end
+		end
 		db.scale = tonumber(db.scale) or 1
+		if db.health ~= "class" then db.health = "health" end
+		if db.feign ~= "off" and db.feign ~= "always" then db.feign = "brief" end
+		db.fade, db.dark = math.max(0.1, math.min(1, db.fade)), math.max(0.1, math.min(1, db.dark))
 		if not THEMES[db.race or ""] then db.race = nil end
 		if db.portrait ~= "2d" and db.portrait ~= "3d" then db.portrait = "icon" end
+		if db.pets ~= "owner" and db.pets ~= "window" then db.pets = "off" end
+		db.inset = math.max(0, math.min(6, tonumber(db.inset) or 2))
 		if type(db.border) ~= "table" then
 			db.border = {}
 			for key, on in pairs(db.vines or {}) do db.border[key] = on and "vines" or "theme" end
@@ -938,6 +1157,7 @@ driver:SetScript("OnEvent", function()
 		this:RegisterEvent("UNIT_PORTRAIT_UPDATE")
 		this:RegisterEvent("UNIT_MODEL_CHANGED")
 		this:RegisterEvent("SPELLS_CHANGED")
+		this:RegisterEvent("UNIT_PET")
 		for e in pairs(HEALTH_EVENTS) do this:RegisterEvent(e) end
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		local _, class = UnitClass("player")
@@ -945,6 +1165,8 @@ driver:SetScript("OnEvent", function()
 		spellsDirty, rosterDirty = true, true
 	elseif event == "RAID_ROSTER_UPDATE" or event == "PARTY_MEMBERS_CHANGED" then
 		rosterDirty = true
+	elseif event == "UNIT_PET" then
+		if db.pets ~= "off" then rosterDirty = true end
 	elseif event == "SPELLS_CHANGED" then
 		spellsDirty = true
 	elseif not active then
@@ -952,7 +1174,7 @@ driver:SetScript("OnEvent", function()
 	elseif event == "PLAYER_TARGET_CHANGED" then
 		UpdateTarget()
 	elseif event == "RAID_TARGET_UPDATE" then
-		for i = 1, shown do UpdateCard(cards[i]) end
+		for i = 1, shown do UpdateCard(live[i]) end
 	elseif arg1 and unitCard[arg1] then
 		local card = unitCard[arg1]
 		if event == "UNIT_AURA" then UpdateDebuff(card)
@@ -978,8 +1200,8 @@ driver:SetScript("OnUpdate", function()
 	-- A few models per frame, so a full raid doesn't cause a hitch.
 	local loads = 0
 	for i = 1, shown do
-		if cards[i].modelDue and loads < 3 then
-			LoadModel(cards[i])
+		if live[i].modelDue and loads < 3 then
+			LoadModel(live[i])
 			loads = loads + 1
 		end
 	end
@@ -989,7 +1211,7 @@ driver:SetScript("OnUpdate", function()
 	if pulse > 6.2832 then pulse = pulse - 6.2832 end
 	local v = 0.3 + 0.3 * math.sin(pulse)
 	for i = 1, shown do
-		if cards[i].aggro then cards[i].frame:SetVertexColor(1, v, v) end
+		if live[i].aggro and db.flash then live[i].frame:SetVertexColor(1, v, v) end
 	end
 end)
 
@@ -1016,14 +1238,14 @@ end
 
 local function SetBorder(key)
 	db.border[size.key] = key
-	if active then ApplyTheme(currentHeight) end
+	if active then ApplyTheme() end
 	RefreshOptions()
 end
 
 -- nil matches WIIIUI.
 local function SetRace(race)
 	db.race = race
-	if active then ApplyTheme(currentHeight) end
+	if active then ApplyTheme() end
 	RefreshOptions()
 end
 
@@ -1036,19 +1258,84 @@ local PORTRAIT_NAMES = { icon = "Class icon", ["2d"] = "2D portrait", ["3d"] = "
 
 local function SetPortrait(kind)
 	db.portrait = kind
-	for i = 1, shown do UpdatePortrait(cards[i]) end
+	for i = 1, shown do UpdatePortrait(live[i]) end
+	RefreshOptions()
+end
+
+local PETS = { "off", "owner", "window" }
+local PET_NAMES = { off = "Off", owner = "Next to owner", window = "Separate window" }
+
+local function SetPets(where)
+	db.pets = where
+	rosterDirty = true
+	RefreshOptions()
+end
+
+-- How far the picture sits inside its frame, in pixels at 100% scale.
+local function SetInset(value)
+	db.inset = math.max(0, math.min(6, value))
+	for i = 1, shown do SizeCard(live[i], live[i].layout) end
 	RefreshOptions()
 end
 
 local function SetBackground(on)
 	db.nobg = not on
-	if active then ApplyTheme(currentHeight) end
+	if active then ApplyTheme() end
 	RefreshOptions()
 end
 
 local function SetParty(on)
 	db.party = on and true or false
 	rosterDirty = true
+	RefreshOptions()
+end
+
+-- On/off settings: saved name, name in the window, and what the command says.
+local TOGGLES = {
+	{ key = "names", text = "Names", say = "names" },
+	{ key = "mana", text = "Mana bars", say = "mana bars" },
+	{ key = "marks", text = "Raid marks", say = "raid marks" },
+	{ key = "debuffs", text = "Debuffs", say = "debuffs" },
+	{ key = "numbers", text = "Group numbers", say = "group numbers" },
+	{ key = "tooltips", text = "Tooltips", say = "tooltips" },
+	{ key = "flash", text = "Flash if attacked", say = "attack flash" },
+	{ key = "trueshot", text = "Trueshot prompt", say = "Trueshot Aura prompt" },
+	{ key = "locked", text = "Lock position", say = "position lock", command = "lock" },
+}
+
+local function SetToggle(key, on)
+	db[key] = on and true or false
+	PickSize()
+	rosterDirty = true
+	RefreshOptions()
+end
+
+local HEALTHS = { "health", "class" }
+local HEALTH_NAMES = { health = "By health", class = "Class colour" }
+local FEIGNS = { "off", "brief", "always" }
+local FEIGN_NAMES = { off = "Off", brief = "First 5 seconds", always = "While attacked" }
+
+local function SetHealth(kind)
+	db.health = kind
+	rosterDirty = true
+	RefreshOptions()
+end
+
+local function SetFeign(kind)
+	db.feign = kind
+	RefreshOptions()
+end
+
+local function Percent(value) return math.floor(value * 100 + 0.5) .. "%" end
+
+local function SetFade(value)
+	db.fade = math.max(0.1, math.min(1, value))
+	RefreshOptions()
+end
+
+local function SetDark(value)
+	db.dark = math.max(0.1, math.min(1, value))
+	if active then ApplyTheme() end
 	RefreshOptions()
 end
 
@@ -1063,6 +1350,7 @@ end
 local function SetScale(value)
 	db.scale = math.max(0.5, math.min(2, value))
 	Place()
+	PlacePets()
 	RefreshOptions()
 end
 
@@ -1073,14 +1361,24 @@ local function SetPreview(count)
 end
 
 local function ResetPlace()
-	db.x, db.y, db.scale = nil, nil, 1
+	db.x, db.y, db.petx, db.pety, db.scale = nil, nil, nil, nil, 1
 	Place()
+	PlacePets()
 	RefreshOptions()
 end
 
 ------------------------------------------------------------------------
 -- Options window
 ------------------------------------------------------------------------
+-- A list of sections down the left; clicking one scrolls to it. All the settings are
+-- one long page on the right, built top to bottom: "content" is that page and "at" is
+-- how far down it the next control goes. "updaters" bring the controls up to date.
+
+local WIDTH, HEIGHT = 424, 400
+local SIDEBAR, VIEW_TOP, VIEW_BOTTOM = 112, 42, 72
+local VIEW_WIDTH = WIDTH - SIDEBAR - 40
+local content, scroll
+local at, sections, updaters = 0, {}, {}
 
 local function OptionText(parent, text, size, x, y, r, g, b)
 	local fs = parent:CreateFontString(nil, "ARTWORK")
@@ -1091,12 +1389,30 @@ local function OptionText(parent, text, size, x, y, r, g, b)
 	return fs
 end
 
-local function OptionCheck(template, side, text, x, y, onClick)
-	local name = "WIIIUI_RaidOption" .. string.gsub(text, "[^%a%d]", "")
-	local b = CreateFrame("CheckButton", name, options, template)
+-- Global names, which the templates need: letters and numbers only.
+local function OptionName(text)
+	return "WIIIUI_RaidOption" .. string.gsub(text, "[^%a%d]", "")
+end
+
+local function OptionButton(parent, text, width, x, y, onClick)
+	local b = CreateFrame("Button", OptionName("Button" .. text), parent, "UIPanelButtonTemplate")
+	b:SetWidth(width)
+	b:SetHeight(20)
+	b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+	b:SetText(text)
+	b:SetScript("OnClick", function()
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		onClick()
+	end)
+	return b
+end
+
+local function OptionCheck(template, side, text, x, isOn, onClick)
+	local name = OptionName(text)
+	local b = CreateFrame("CheckButton", name, content, template)
 	b:SetWidth(side)
 	b:SetHeight(side)
-	b:SetPoint("LEFT", options, "TOPLEFT", x, y)
+	b:SetPoint("LEFT", content, "TOPLEFT", x, at - 11)
 	local label = getglobal(name .. "Text")
 	Font(label, 11)
 	label:SetText(text)
@@ -1107,43 +1423,236 @@ local function OptionCheck(template, side, text, x, y, onClick)
 		onClick(this:GetChecked())
 		options.Refresh()
 	end)
-	return b
+	table.insert(updaters, function() b:SetChecked(isOn() and 1 or nil) end)
 end
 
--- fill(add) lists the choices with add(text, isChosen, onPick) each time it opens.
-local function OptionDropDown(title, y, fill)
-	OptionText(options, title, 12, 18, y - 9)
-	local menu = CreateFrame("Frame", "WIIIUI_RaidOption" .. title, options, "UIDropDownMenuTemplate")
-	menu:SetPoint("TOPLEFT", options, "TOPLEFT", 82, y)
+local function Section(name)
+	if at < 0 then at = at - 12 end
+	table.insert(sections, { name = name, top = -at })
+	OptionText(content, name, 14, 4, at)
+	local line = content:CreateTexture(nil, "ARTWORK")
+	line:SetTexture(1, 0.82, 0.2, 0.35)
+	line:SetHeight(1)
+	line:SetWidth(VIEW_WIDTH - 8)
+	line:SetPoint("TOPLEFT", content, "TOPLEFT", 4, at - 18)
+	at = at - 26
+end
+
+-- One choice from a list. keys and names say what's in it.
+local function DropDown(title, keys, names, get, set)
+	OptionText(content, title, 12, 4, at - 8)
+	local menu = CreateFrame("Frame", OptionName(title), content, "UIDropDownMenuTemplate")
+	menu:SetPoint("TOPLEFT", content, "TOPLEFT", 78, at)
 	UIDropDownMenu_Initialize(menu, function()
-		fill(function(text, chosen, pick)
-			UIDropDownMenu_AddButton({ text = text, checked = chosen and 1 or nil, func = pick })
-		end)
+		for i = 1, table.getn(keys) do
+			local key = keys[i]
+			UIDropDownMenu_AddButton({ text = names[key], checked = get() == key and 1 or nil, func = function() set(key) end })
+		end
 	end)
-	UIDropDownMenu_SetWidth(120, menu)
-	return menu
+	UIDropDownMenu_SetWidth(130, menu)
+	table.insert(updaters, function() UIDropDownMenu_SetText(names[get()], menu) end)
+	at = at - 32
 end
 
-local function OptionButton(text, width, x, y, onClick)
-	local b = CreateFrame("Button", "WIIIUI_RaidOptionButton" .. string.gsub(text, "[^%a%d]", ""), options, "UIPanelButtonTemplate")
-	b:SetWidth(width)
-	b:SetHeight(20)
-	b:SetPoint("TOPLEFT", options, "TOPLEFT", x, y)
-	b:SetText(text)
-	b:SetScript("OnClick", function()
-		PlaySound("igMainMenuOptionCheckBoxOn")
-		onClick()
+-- title() is the heading above the choices.
+local function Radios(title, choices, get, set)
+	local heading = OptionText(content, "", 12, 4, at)
+	table.insert(updaters, function() heading:SetText(title()) end)
+	at = at - 17
+	for i = 1, table.getn(choices) do
+		local key = choices[i][1]
+		OptionCheck("UIRadioButtonTemplate", 16, choices[i][2], 4 + (i - 1) * 82, function() return get() == key end, function() set(key) end)
+	end
+	at = at - 28
+end
+
+local function Check(text, isOn, onClick)
+	OptionCheck("UICheckButtonTemplate", 24, text, 0, isOn, onClick)
+	at = at - 24
+end
+
+-- On/off settings from TOGGLES, two to a line.
+local function Toggles(...)
+	for i = 1, arg.n do
+		local key = arg[i]
+		local toggle
+		for k = 1, table.getn(TOGGLES) do
+			if TOGGLES[k].key == key then toggle = TOGGLES[k] end
+		end
+		local right = math.floor(i / 2) * 2 == i
+		OptionCheck("UICheckButtonTemplate", 24, toggle.text, right and 132 or 0,
+			function() return db[key] end, function(on) SetToggle(key, on) end)
+		if right or i == arg.n then at = at - 24 end
+	end
+end
+
+-- The title shows the value.
+local function SliderAt(x, name, title, low, high, step, lowText, highText, get, set)
+	local heading = OptionText(content, "", 12, x, at - 4)
+	local slider = CreateFrame("Slider", OptionName(name), content, "OptionsSliderTemplate")
+	slider:SetWidth(118)
+	slider:SetHeight(17)
+	slider:SetPoint("TOPLEFT", content, "TOPLEFT", x, at - 20)
+	slider:SetMinMaxValues(low, high)
+	slider:SetValueStep(step)
+	getglobal(OptionName(name) .. "Text"):SetText("")
+	getglobal(OptionName(name) .. "Low"):SetText(lowText)
+	getglobal(OptionName(name) .. "High"):SetText(highText)
+	local updating
+	slider:SetScript("OnValueChanged", function()
+		if not updating then set(math.floor(this:GetValue() / step + 0.5) * step) end
 	end)
-	return b
+	table.insert(updaters, function()
+		heading:SetText(title())
+		updating = true
+		slider:SetValue(get())
+		updating = nil
+	end)
+end
+
+local function Slider(...)
+	SliderAt(4, unpack(arg))
+	at = at - 54
+end
+
+local function BuildLook()
+	local keys, names = { "auto" }, { auto = "Match WIIIUI" }
+	for i = 1, table.getn(RACES) do
+		keys[i + 1] = RACES[i]
+		names[RACES[i]] = RACE_NAMES[RACES[i]]
+	end
+	Section("Look")
+	DropDown("Race", keys, names, function() return db.race or "auto" end,
+		function(key) if key == "auto" then SetRace(nil) else SetRace(key) end end)
+	at = at - 6
+	Radios(function() return "Border for " .. SIZE_NAMES[size.key] .. " size" end,
+		{ { "theme", "Theme art" }, { "vines", "Thin" }, { "none", "None" } }, Border, SetBorder)
+	Check("Dark background", function() return not db.nobg end, SetBackground)
+	Slider("Dark", function() return "Background: " .. Percent(db.dark) end, 0.1, 1, 0.05, "10%", "100%",
+		function() return db.dark end, SetDark)
+end
+
+local function BuildLayout()
+	Section("Layout")
+	Radios(function() return "Size" end, { { "normal", "Normal" }, { "compact", "Compact" }, { "super", "Super compact" } },
+		function() return size.key end, SetSize)
+	Slider("Scale", function() return "Scale: " .. Percent(db.scale) end, 0.5, 2, 0.05, "50%", "200%",
+		function() return db.scale end, SetScale)
+	Check("Show in 5-man groups", function() return db.party end, SetParty)
+	Check("Replace the default frames", function() return not db.keepdefault end, SetReplace)
+	Toggles("numbers", "locked")
+	at = at - 6
+	OptionButton(content, "Reset position and scale", 170, 4, at, ResetPlace)
+	at = at - 26
+	OptionText(content, "Shift-drag a panel's top edge to move it.", 9, 4, at, 0.7, 0.7, 0.7)
+	at = at - 14
+end
+
+local function BuildMembers()
+	Section("Portraits")
+	DropDown("Portrait", PORTRAITS, PORTRAIT_NAMES, function() return db.portrait end, SetPortrait)
+	Slider("Inset", function() return "Portrait inset: " .. db.inset end, 0, 6, 0.5, "0", "6",
+		function() return db.inset end, SetInset)
+
+	Section("Pets")
+	DropDown("Pets", PETS, PET_NAMES, function() return db.pets end, SetPets)
+
+	Section("Bars and text")
+	DropDown("Health bars", HEALTHS, HEALTH_NAMES, function() return db.health end, SetHealth)
+	Toggles("mana", "names", "tooltips")
+end
+
+local function BuildAlerts()
+	Section("Alerts")
+	Toggles("flash", "debuffs", "marks")
+	Slider("Fade", function() return "Out of range: " .. Percent(db.fade) end, 0.1, 1, 0.05, "10%", "100%",
+		function() return db.fade end, SetFade)
+
+	Section("Hunter")
+	DropDown("Feign Death", FEIGNS, FEIGN_NAMES, function() return db.feign end, SetFeign)
+	Toggles("trueshot")
+	OptionText(content, "These icons are reminders to use the ability.", 9, 4, at - 4, 0.7, 0.7, 0.7)
+	at = at - 18
+end
+
+-- Marks the section being read in the sidebar.
+local function MarkSection(chosen)
+	for i = 1, table.getn(sections) do
+		local s = sections[i]
+		if i == chosen then
+			s.mark:Show()
+			s.label:SetTextColor(1, 1, 1)
+		else
+			s.mark:Hide()
+			s.label:SetTextColor(1, 0.82, 0.2)
+		end
+	end
+end
+
+local function BuildSidebar()
+	local bar = getglobal(scroll:GetName() .. "ScrollBar")
+	local jumping
+	for i = 1, table.getn(sections) do
+		local n, s = i, sections[i]
+		local b = CreateFrame("Button", OptionName("Section" .. s.name), options)
+		b:SetWidth(SIDEBAR - 20)
+		b:SetHeight(20)
+		b:SetPoint("TOPLEFT", options, "TOPLEFT", 12, -VIEW_TOP - (i - 1) * 22)
+		s.mark = b:CreateTexture(nil, "BACKGROUND")
+		s.mark:SetTexture(1, 0.82, 0.2, 0.25)
+		s.mark:SetAllPoints(b)
+		s.label = OptionText(b, s.name, 12, 6, -4)
+		b:SetScript("OnClick", function()
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			-- The last sections can't reach the top, so mark what was clicked.
+			jumping = true
+			bar:SetValue(s.top)
+			jumping = nil
+			MarkSection(n)
+		end)
+	end
+
+	local divider = options:CreateTexture(nil, "ARTWORK")
+	divider:SetTexture(1, 0.82, 0.2, 0.35)
+	divider:SetWidth(1)
+	divider:SetHeight(HEIGHT - VIEW_TOP - VIEW_BOTTOM)
+	divider:SetPoint("TOPLEFT", options, "TOPLEFT", SIDEBAR - 4, -VIEW_TOP)
+
+	local old = scroll:GetScript("OnVerticalScroll")
+	scroll:SetScript("OnVerticalScroll", function()
+		if old then old() end
+		if jumping then return end
+		local where, chosen = scroll:GetVerticalScroll(), 1
+		for i = 1, table.getn(sections) do
+			if sections[i].top <= where + 30 then chosen = i end
+		end
+		if where > 0 and where >= scroll:GetVerticalScrollRange() - 1 then chosen = table.getn(sections) end
+		MarkSection(chosen)
+	end)
+	MarkSection(1)
+end
+
+local function BuildPreview()
+	local y = VIEW_BOTTOM - HEIGHT - 10
+	OptionText(options, "Preview", 12, 18, y)
+	local x = 18
+	for _, count in ipairs({ 5, 10, 25, 40 }) do
+		local n = count
+		local b = OptionButton(options, tostring(n), 56, x, y - 18, function() SetPreview(n) end)
+		table.insert(updaters, function()
+			if testing == n then b:LockHighlight() else b:UnlockHighlight() end
+		end)
+		x = x + 60
+	end
+	OptionButton(options, "Off", 56, x, y - 18, function() SetPreview(false) end)
 end
 
 local function BuildOptions()
-	local W, H = 290, 404
 	options = CreateFrame("Frame", "WIIIUI_RaidOptions", UIParent)
 	options:Hide()
 	options:SetFrameStrata("DIALOG")
-	options:SetWidth(W)
-	options:SetHeight(H)
+	options:SetWidth(WIDTH)
+	options:SetHeight(HEIGHT)
 	options:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
 	options:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", tile = true, tileSize = 16 })
 	options:SetBackdropColor(0, 0, 0, 0.92)
@@ -1159,87 +1668,33 @@ local function BuildOptions()
 		if testing then SetPreview(false) end
 	end)
 	table.insert(UISpecialFrames, "WIIIUI_RaidOptions")
-	local trim = {}
 
 	local close = CreateFrame("Button", "WIIIUI_RaidOptionsClose", options, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", options, "TOPRIGHT", -2, -2)
 	close:SetScript("OnClick", function() options:Hide() end)
-
 	OptionText(options, "Raid Frames", 16, 18, -14)
 
-	local sizes, borders, previews = {}, {}, {}
-	local race = OptionDropDown("Race", -38, function(add)
-		add("Match WIIIUI", db.race == nil, function() SetRace(nil) end)
-		for i = 1, table.getn(RACES) do
-			local key = RACES[i]
-			add(RACE_NAMES[key], db.race == key, function() SetRace(key) end)
-		end
-	end)
-	local portrait = OptionDropDown("Portrait", -68, function(add)
-		for i = 1, table.getn(PORTRAITS) do
-			local key = PORTRAITS[i]
-			add(PORTRAIT_NAMES[key], db.portrait == key, function() SetPortrait(key) end)
-		end
-	end)
+	scroll = CreateFrame("ScrollFrame", "WIIIUI_RaidOptionScroll", options, "UIPanelScrollFrameTemplate")
+	scroll:SetWidth(VIEW_WIDTH)
+	scroll:SetHeight(HEIGHT - VIEW_TOP - VIEW_BOTTOM)
+	scroll:SetPoint("TOPLEFT", options, "TOPLEFT", SIDEBAR + 4, -VIEW_TOP)
+	content = CreateFrame("Frame", "WIIIUI_RaidOptionContent", scroll)
+	content:SetWidth(VIEW_WIDTH)
+	content:SetHeight(1)
+	scroll:SetScrollChild(content)
 
-	OptionText(options, "Size", 12, 18, -106)
-	sizes.normal = OptionCheck("UIRadioButtonTemplate", 16, "Normal", 18, -130, function() SetSize("normal") end)
-	sizes.compact = OptionCheck("UIRadioButtonTemplate", 16, "Compact", 98, -130, function() SetSize("compact") end)
-	sizes.super = OptionCheck("UIRadioButtonTemplate", 16, "Super compact", 180, -130, function() SetSize("super") end)
+	BuildLook()
+	BuildLayout()
+	BuildMembers()
+	BuildAlerts()
+	content:SetHeight(-at)
+	BuildSidebar()
+	BuildPreview()
 
-	local borderTitle = OptionText(options, "Border", 12, 18, -150)
-	borders.theme = OptionCheck("UIRadioButtonTemplate", 16, "Theme art", 18, -174, function() SetBorder("theme") end)
-	borders.vines = OptionCheck("UIRadioButtonTemplate", 16, "Thin", 98, -174, function() SetBorder("vines") end)
-	borders.none = OptionCheck("UIRadioButtonTemplate", 16, "None", 180, -174, function() SetBorder("none") end)
-
-	local background = OptionCheck("UICheckButtonTemplate", 24, "Dark background", 14, -200, SetBackground)
-	local party = OptionCheck("UICheckButtonTemplate", 24, "Show in 5-man groups", 14, -222, SetParty)
-	local replace = OptionCheck("UICheckButtonTemplate", 24, "Replace the default frames", 14, -244, SetReplace)
-
-	local scaleTitle = OptionText(options, "Scale", 12, 18, -264)
-	local scale = CreateFrame("Slider", "WIIIUI_RaidOptionScale", options, "OptionsSliderTemplate")
-	scale:SetWidth(W - 40)
-	scale:SetHeight(17)
-	scale:SetPoint("TOPLEFT", options, "TOPLEFT", 20, -280)
-	scale:SetMinMaxValues(0.5, 2)
-	scale:SetValueStep(0.05)
-	getglobal("WIIIUI_RaidOptionScaleText"):SetText("")
-	getglobal("WIIIUI_RaidOptionScaleLow"):SetText("50%")
-	getglobal("WIIIUI_RaidOptionScaleHigh"):SetText("200%")
-	local refreshing
-	scale:SetScript("OnValueChanged", function()
-		if not refreshing then SetScale(math.floor(this:GetValue() * 20 + 0.5) / 20) end
-	end)
-
-	OptionText(options, "Preview", 12, 18, -314)
-	local x = 18
-	for _, count in ipairs({ 5, 10, 25, 40 }) do
-		local n = count
-		previews[n] = OptionButton(tostring(n), 46, x, -330, function() SetPreview(n) end)
-		x = x + 50
-	end
-	OptionButton("Off", 46, x, -330, function() SetPreview(false) end)
-	OptionButton("Reset position and scale", 170, 18, -358, ResetPlace)
-	OptionText(options, "Shift-drag the panel's top edge to move it.", 9, 18, -384, 0.7, 0.7, 0.7)
-
+	local trim = {}
 	options.Refresh = function()
-		UIDropDownMenu_SetText(RaceText(), race)
-		UIDropDownMenu_SetText(PORTRAIT_NAMES[db.portrait], portrait)
-		ThinBorder(options, trim, Race(), W, H)
-		local border = Border()
-		for key, b in pairs(sizes) do b:SetChecked(key == size.key and 1 or nil) end
-		for key, b in pairs(borders) do b:SetChecked(key == border and 1 or nil) end
-		borderTitle:SetText("Border for " .. SIZE_NAMES[size.key] .. " size")
-		background:SetChecked(not db.nobg and 1 or nil)
-		party:SetChecked(db.party and 1 or nil)
-		replace:SetChecked(not db.keepdefault and 1 or nil)
-		scaleTitle:SetText("Scale: " .. math.floor(db.scale * 100 + 0.5) .. "%")
-		refreshing = true
-		scale:SetValue(db.scale)
-		refreshing = nil
-		for n, b in pairs(previews) do
-			if testing == n then b:LockHighlight() else b:UnlockHighlight() end
-		end
+		ThinBorder(options, trim, Race(), WIDTH, HEIGHT)
+		for i = 1, table.getn(updaters) do updaters[i]() end
 	end
 end
 
@@ -1250,6 +1705,7 @@ ToggleOptions = function()
 	else
 		options:Show()
 		options.Refresh()
+		scroll:UpdateScrollChildRect()
 	end
 end
 
@@ -1258,59 +1714,132 @@ end
 ------------------------------------------------------------------------
 
 local NEXT_BORDER = { theme = "vines", vines = "none", none = "theme" }
+local COMMANDS = {}
+
+for i = 1, table.getn(TOGGLES) do
+	local t = TOGGLES[i]
+	COMMANDS[t.command or t.key] = function()
+		SetToggle(t.key, not db[t.key])
+		Print(t.say .. (db[t.key] and " on." or " off."))
+	end
+end
+
+COMMANDS[""] = function() ToggleOptions() end
+
+COMMANDS.test = function(arg)
+	local n = tonumber(arg)
+	if n then
+		SetPreview(math.max(1, math.min(40, math.floor(n))))
+	else
+		SetPreview(not testing and 40 or false)
+	end
+	Print(testing and ("showing " .. testing .. " pretend members. /wc3rf test again to stop.") or "preview off.")
+end
+
+COMMANDS.party = function()
+	SetParty(not db.party)
+	Print(db.party and "shown in parties and raids." or "shown in raids only.")
+end
+
+COMMANDS.replace = function()
+	SetReplace(db.keepdefault)
+	Print(db.keepdefault and "the default party and raid frames are left alone." or "replacing the default party and raid frames.")
+end
+
+local function SizeCommand(key)
+	return function()
+		SetSize(size.key == key and "normal" or key)
+		Print(SIZE_NAMES[size.key] .. " size." .. (size.names and "" or " Hover a member for their name."))
+	end
+end
+COMMANDS.compact = SizeCommand("compact")
+COMMANDS.super = SizeCommand("super")
+
+COMMANDS.race = function(arg)
+	local pick
+	for i = 1, table.getn(RACES) do
+		if arg ~= "" and string.find(RACES[i], arg, 1, true) == 1 then pick = RACES[i] end
+	end
+	if pick or arg == "auto" then
+		SetRace(pick)
+		Print("race: " .. RaceText() .. ".")
+	else
+		Print("race: " .. RaceText() .. ". Choose with /wc3rf race auto, nightelf, human, orc or undead.")
+	end
+end
+
+COMMANDS.portrait = function(arg)
+	if PORTRAIT_NAMES[arg] then SetPortrait(arg) end
+	Print("portrait: " .. PORTRAIT_NAMES[db.portrait] .. "." .. (PORTRAIT_NAMES[arg] and "" or " Choose with /wc3rf portrait icon, 2d or 3d."))
+end
+
+COMMANDS.inset = function(arg)
+	if tonumber(arg) then SetInset(tonumber(arg)) end
+	Print("portrait inset " .. db.inset .. "." .. (tonumber(arg) and "" or " Set it with /wc3rf inset 0 to 6 (normally 2)."))
+end
+
+COMMANDS.pets = function(arg)
+	local pick
+	for i = 1, table.getn(PETS) do
+		if arg == PETS[i] then pick = arg end
+		if arg == "" and db.pets == PETS[i] then pick = PETS[i + 1] or PETS[1] end
+	end
+	if pick then SetPets(pick) end
+	Print("pets: " .. string.lower(PET_NAMES[db.pets]) .. "." .. (pick and "" or " Choose with /wc3rf pets off, owner or window."))
+end
+
+COMMANDS.health = function(arg)
+	SetHealth(HEALTH_NAMES[arg] and arg or (db.health == "class" and "health" or "class"))
+	Print("health bar colour: " .. string.lower(HEALTH_NAMES[db.health]) .. ".")
+end
+
+COMMANDS.feign = function(arg)
+	if FEIGN_NAMES[arg] then SetFeign(arg) end
+	Print("Feign Death prompt: " .. string.lower(FEIGN_NAMES[db.feign]) .. "." .. (FEIGN_NAMES[arg] and "" or " Choose with /wc3rf feign off, brief or always."))
+end
+
+COMMANDS.fade = function(arg)
+	if tonumber(arg) then SetFade(tonumber(arg) / 100) end
+	Print("out of range members show at " .. Percent(db.fade) .. "." .. (tonumber(arg) and "" or " Set it with /wc3rf fade 10 to 100."))
+end
+
+COMMANDS.dark = function(arg)
+	if tonumber(arg) then SetDark(tonumber(arg) / 100) end
+	Print("background " .. Percent(db.dark) .. "." .. (tonumber(arg) and "" or " Set it with /wc3rf dark 10 to 100."))
+end
+
+COMMANDS.border = function(arg)
+	if arg == "thin" then arg = "vines" end
+	SetBorder(BORDER_NAMES[arg] and arg or NEXT_BORDER[Border()])
+	Print("border for the " .. SIZE_NAMES[size.key] .. " size: " .. BORDER_NAMES[Border()] .. ".")
+end
+
+COMMANDS.background = function()
+	SetBackground(db.nobg)
+	Print(db.nobg and "background off." or "background on.")
+end
+
+COMMANDS.scale = function(arg)
+	if tonumber(arg) then SetScale(tonumber(arg)) end
+	Print("scale " .. db.scale .. "." .. (tonumber(arg) and "" or " Set it with /wc3rf scale 0.5 to 2."))
+end
+
+COMMANDS.reset = function()
+	ResetPlace()
+	Print("position and scale reset.")
+end
+
+COMMANDS.help = function()
+	Print("/wc3rf opens the options. Click a member to target, Alt-click to assist, right-click for the menu.")
+	Print("Look: race [auto, nightelf, human, orc, undead], border [theme, thin, none], background, dark [10-100], portrait [icon, 2d, 3d], inset [0-6], health [health, class]")
+	Print("Layout: compact, super, scale [0.5-2], pets [off, owner, window], party, replace, numbers, lock, reset, test [1-40]")
+	Print("Show: names, mana, marks, debuffs, tooltips, flash, trueshot, feign [off, brief, always], fade [10-100]")
+end
 
 SLASH_WIIIUIRAID1 = "/wc3rf"
 SlashCmdList["WIIIUIRAID"] = function(msg)
 	if not db then return end
 	local _, _, cmd, arg = string.find(string.lower(msg or ""), "^%s*(%a*)%s*(%S*)")
-	if cmd == "" then
-		ToggleOptions()
-	elseif cmd == "test" then
-		local n = tonumber(arg)
-		if n then
-			SetPreview(math.max(1, math.min(40, math.floor(n))))
-		else
-			SetPreview(not testing and 40 or false)
-		end
-		Print(testing and ("showing " .. testing .. " pretend members. /wc3rf test again to stop.") or "preview off.")
-	elseif cmd == "party" then
-		SetParty(not db.party)
-		Print(db.party and "shown in parties and raids." or "shown in raids only.")
-	elseif cmd == "replace" then
-		SetReplace(db.keepdefault)
-		Print(db.keepdefault and "the default party and raid frames are left alone." or "replacing the default party and raid frames.")
-	elseif cmd == "compact" or cmd == "super" then
-		SetSize(size.key == cmd and "normal" or cmd)
-		Print(SIZE_NAMES[size.key] .. " size." .. (size.names and "" or " Hover a member for their name."))
-	elseif cmd == "race" then
-		local pick
-		for i = 1, table.getn(RACES) do
-			if arg ~= "" and string.find(RACES[i], arg, 1, true) == 1 then pick = RACES[i] end
-		end
-		if pick or arg == "auto" then
-			SetRace(pick)
-			Print("race: " .. RaceText() .. ".")
-		else
-			Print("race: " .. RaceText() .. ". Choose with /wc3rf race auto, nightelf, human, orc or undead.")
-		end
-	elseif cmd == "portrait" then
-		if PORTRAIT_NAMES[arg] then SetPortrait(arg) end
-		Print("portrait: " .. PORTRAIT_NAMES[db.portrait] .. "." .. (PORTRAIT_NAMES[arg] and "" or " Choose with /wc3rf portrait icon, 2d or 3d."))
-	elseif cmd == "border" then
-		if arg == "thin" then arg = "vines" end
-		SetBorder(BORDER_NAMES[arg] and arg or NEXT_BORDER[Border()])
-		Print("border for the " .. SIZE_NAMES[size.key] .. " size: " .. BORDER_NAMES[Border()] .. ".")
-	elseif cmd == "background" then
-		SetBackground(db.nobg)
-		Print(db.nobg and "background off." or "background on.")
-	elseif cmd == "scale" and tonumber(arg) then
-		SetScale(tonumber(arg))
-		Print("scale " .. db.scale .. ".")
-	elseif cmd == "reset" then
-		ResetPlace()
-		Print("position and scale reset.")
-	else
-		Print("/wc3rf opens the options. Click a member to target, Alt-click to assist, right-click for the menu.")
-		Print("Commands: test [1-40], compact, super, race [auto, nightelf, human, orc, undead], portrait [icon, 2d, 3d], border [theme, thin, none], background, party, replace, scale [0.5-2], reset")
-	end
+	local run = COMMANDS[cmd] or COMMANDS.help
+	run(arg)
 end
