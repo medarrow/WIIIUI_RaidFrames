@@ -1,0 +1,15 @@
+# Release builds
+*.zip
+dist/
+
+# Local scratch work
+.scratch/
+.scratchpad/
+
+# Editors, tools and OS clutter
+.claude/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

@@ -1,0 +1,8 @@
+## Interface: 11200
+## Title: Warcraft III - UI |cff7fd44cRaid Frames|r
+## Notes: Party and raid frames in the style of Warcraft III's unit selection. Matches your WIIIUI theme. /wc3rf
+## Author: Mishi
+## Version: 1.1.0
+## OptionalDeps: WIIIUI
+## SavedVariablesPerCharacter: WIIIUI_RaidFramesDB
+WIIIUI_RaidFrames.lua
