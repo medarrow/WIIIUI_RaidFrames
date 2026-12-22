@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0
+
+- New border: "Theme art on all sides" puts WIIIUI's top beam around the whole panel, and the pet window (also `/wc3rf border all`)
+- Pets can be raid group 9, under the other groups (also `/wc3rf pets group`)
+- Pet scale slider, separate from the panel's scale (also `/wc3rf petscale`). It works wherever pets are shown
+- WIIIUI's art now works when WIIIUI is installed but disabled. "Match WIIIUI" keeps using the last theme it saw
+
 ## 1.4.0
 
 - Pets: show them next to their owner or in their own window (off by default; also `/wc3rf pets`)

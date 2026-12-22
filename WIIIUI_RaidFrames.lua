@@ -29,7 +29,7 @@ local db
 
 local function PanelWidth(s) return s.gutter + 5 * s.w + s.pad end
 
--- "theme" (WIIIUI's beam and trim), "vines" (the race's thin border) or "none",
+-- "theme" (WIIIUI's beam and trim), "frame" (the beam on all four sides), "vines" (the race's thin border) or "none",
 -- remembered for each size.
 local function Border()
 	return db.border[size.key] or size.border or "theme"
@@ -39,7 +39,7 @@ end
 local function Trimmed(base)
 	local s = {}
 	for key, value in pairs(base) do s[key] = value end
-	s.nameY = -40
+	s.nameY, s.nameSize = -40, 8
 	if s.power and not db.mana then
 		s.h, s.nameY = s.h - s.power - 1, s.nameY + s.power + 1
 		s.power = nil
@@ -50,10 +50,26 @@ local function Trimmed(base)
 	return s
 end
 
+local function Scaled(base, by)
+	local s = {}
+	for key, value in pairs(base) do
+		s[key] = type(value) == "number" and value * by or value
+	end
+	return s
+end
+
 local function PickSize()
 	local base = (db.compact == "super" and SUPER) or (db.compact and COMPACT) or NORMAL
 	size = Trimmed(base)
-	size.pet = Trimmed(base.pet)
+	-- Pets have a scale of their own: "pet" sits next to its owner, "petcard" is a full card.
+	size.petcard = Scaled(size, db.petscale)
+	if size.names and db.petscale < 0.7 then
+		-- Names would be too small to read.
+		size.petcard.names, size.petcard.h = nil, (size.h - 9) * db.petscale
+	end
+	size.pet = Scaled(Trimmed(base.pet), db.petscale)
+	size.pet.near = base.pet.near
+	size.pet.drop = math.max(0, size.icon - size.pet.icon)
 	if not db.numbers then size.gutter = size.pad end
 end
 local TICK, FULL_REFRESH = 0.25, 2
@@ -95,6 +111,16 @@ local THEMES = {
 }
 
 -- "cards" and "petCards" hold every card made so far; "live" is the ones on screen.
+-- For the four-sided border: the part of the beam that repeats along an edge (left, right,
+-- top, bottom), its size per pixel, and how far it hangs into the panel. "long" is used for
+-- the top and bottom if that's different, and "corner" goes on the top left corner.
+local RAILS = {
+	nightelf = { side = {50, 465, 50, 113}, long = {0, 512, 50, 128}, scale = 0.5, drop = 3, longDrop = 11 },
+	human    = { side = {61, 512, 15, 56}, scale = 0.55, drop = 3 },
+	orc      = { side = {10, 512, 17, 64}, scale = 0.5, drop = 3 },
+	undead   = { side = {50, 284, 1, 43}, scale = 0.6, drop = 3, corner = {0, 48, 1, 56} },
+}
+
 local cards, petCards, live, unitCard, nameCard = {}, {}, {}, {}, {}
 local shown = 0
 local active, testing = false, false
@@ -103,7 +129,21 @@ local currentWidth, currentHeight, currentLook, petWidth, petHeight, petLook
 local spellsDirty, rosterDirty = true, true
 local root, beam, handle, dropdown, petRoot
 local ToggleOptions
-local sides, thin, petThin = {}, {}, {}
+local sides, thin, petThin, rails, petRails = {}, {}, {}, {}, {}
+
+-- The game can use an addon's textures and fonts even while that addon is disabled,
+-- so WIIIUI only has to be installed.
+local installed
+
+local function HasArt()
+	if installed == nil then
+		installed = false
+		for i = 1, GetNumAddOns() do
+			if GetAddOnInfo(i) == "WIIIUI" then installed = true end
+		end
+	end
+	return installed
+end
 
 local function Print(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff7fd44cWC3 Raid Frames:|r " .. msg)
@@ -384,7 +424,7 @@ local function Card_OnLeave()
 end
 
 local function Font(fs, size)
-	local path = IsAddOnLoaded("WIIIUI") and (WC3 .. "other\\fonts\\blq55.TTF") or STANDARD_TEXT_FONT
+	local path = HasArt() and (WC3 .. "other\\fonts\\blq55.TTF") or STANDARD_TEXT_FONT
 	if not fs:SetFont(path, size, "OUTLINE") then fs:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE") end
 end
 
@@ -439,6 +479,9 @@ local function SizeCard(card, size)
 	end
 	card.label:ClearAllPoints()
 	card.label:SetPoint("TOP", card, "TOP", 0, size.nameY)
+	card.label:SetWidth(size.w)
+	card.label:SetHeight(size.nameSize + 1)
+	Font(card.label, size.nameSize)
 	if size.names then card.label:Show() else card.label:Hide() end
 end
 
@@ -521,11 +564,14 @@ local function Crop(texture, art, fromU, toU, fromV, toV)
 		top + (bottom - top) * fromV, top + (bottom - top) * toV)
 end
 
--- The race picked in the options, or whichever theme WIIIUI is using.
+-- The race picked in the options, or whichever theme WIIIUI is using. Its settings
+-- can't be read while it's disabled, so remember the last theme seen.
 local function ThemeName()
 	if db.race then return db.race end
-	if not IsAddOnLoaded("WIIIUI") then return "nightelf" end
-	return wc3UI_Options and wc3UI_Options.theme or "orc"
+	if IsAddOnLoaded("WIIIUI") then
+		db.lasttheme = wc3UI_Options and wc3UI_Options.theme or "orc"
+	end
+	return db.lasttheme or "nightelf"
 end
 
 -- WIIIUI's custom themes start from a copy of the orc art.
@@ -590,16 +636,104 @@ local function ThinBorder(frame, pool, race, width, height)
 	end
 end
 
--- The pet window is too small for the beam, so it gets the thin border instead.
+-- One edge of the four-sided border, made of whole pieces that are mirrored in turn so
+-- their ends meet. The outer side of the beam always faces out.
+local function LayRail(frame, pool, used, edge, file, art, info, length, scale, from, drop)
+	local w, h = info.beam[1], info.beam[2]
+	local out, into = art[3] / h, art[4] / h
+	local thick = (art[4] - art[3]) * scale
+	local count = math.max(1, math.floor(length / ((art[2] - art[1]) * scale) + 0.5))
+	local step = length / count
+	local vertical = edge == "LEFT" or edge == "RIGHT"
+	for i = 1, count do
+		used = used + 1
+		local t = pool[used]
+		if not t then
+			t = frame:CreateTexture(nil, "BORDER")
+			pool[used] = t
+		end
+		t:SetDrawLayer(vertical and "BORDER" or "ARTWORK")
+		t:SetTexture(file)
+		t:ClearAllPoints()
+		local a, b = art[1] / w, art[2] / w
+		if math.floor(i / 2) * 2 == i then a, b = b, a end
+		local at = from + (i - 1) * step
+		if vertical then
+			t:SetWidth(thick)
+			t:SetHeight(step)
+			if edge == "LEFT" then
+				t:SetTexCoord(a, out, b, out, a, into, b, into)
+				t:SetPoint("TOPRIGHT", frame, "TOPLEFT", drop, -at)
+			else
+				t:SetTexCoord(a, into, b, into, a, out, b, out)
+				t:SetPoint("TOPLEFT", frame, "TOPRIGHT", -drop, -at)
+			end
+		else
+			t:SetWidth(step)
+			t:SetHeight(thick)
+			if edge == "TOP" then
+				t:SetTexCoord(a, b, out, into)
+				t:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", at, -drop)
+			else
+				t:SetTexCoord(a, b, into, out)
+				t:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", at, drop)
+			end
+		end
+		t:Show()
+	end
+	return used
+end
+
+local function FrameArt(frame, pool, width, height)
+	local race = Race()
+	local info, rail = THEMES[race], RAILS[race]
+	local file = WC3 .. ThemeName() .. "\\actionbar\\ext1"
+	-- Smaller sizes get thinner beams.
+	local k = PanelWidth(size) / PanelWidth(NORMAL)
+	local scale, drop = rail.scale * k, rail.drop * k
+	local art = rail.side
+	-- The top and bottom reach a little past the outside of the sides.
+	local over = (art[4] - art[3]) * scale - drop + 4 * k
+	local used = LayRail(frame, pool, 0, "LEFT", file, art, info, height, scale, 0, drop)
+	used = LayRail(frame, pool, used, "RIGHT", file, art, info, height, scale, 0, drop)
+	local long, longDrop = rail.long or art, (rail.longDrop or rail.drop) * k
+	used = LayRail(frame, pool, used, "TOP", file, long, info, width + over * 2, scale, -over, longDrop)
+	used = LayRail(frame, pool, used, "BOTTOM", file, long, info, width + over * 2, scale, -over, longDrop)
+	local corner = rail.corner
+	if corner then
+		used = used + 1
+		local t = pool[used]
+		if not t then
+			t = frame:CreateTexture(nil, "OVERLAY")
+			pool[used] = t
+		end
+		t:SetDrawLayer("OVERLAY")
+		t:SetTexture(file)
+		t:SetTexCoord(corner[1] / info.beam[1], corner[2] / info.beam[1], corner[3] / info.beam[2], corner[4] / info.beam[2])
+		t:SetWidth((corner[2] - corner[1]) * scale)
+		t:SetHeight((corner[4] - corner[3]) * scale)
+		t:ClearAllPoints()
+		-- Lined up with the top edge, so the beam runs on from it.
+		t:SetPoint("TOPLEFT", frame, "TOPLEFT", -over - 3 * k, (long[4] - long[3]) * scale - longDrop)
+		t:Show()
+	end
+end
+
+-- The pet window is too small for the usual beam, so it gets the thin border instead.
 local function ApplyPetTheme()
 	if not petWidth then return end
 	local border, race = Border(), Race()
-	local look = race .. petWidth .. "x" .. petHeight .. border .. (db.nobg and "clear" or db.dark)
+	local look = ThemeName() .. size.key .. petWidth .. "x" .. petHeight .. border .. (db.nobg and "clear" or db.dark)
 	if look == petLook then return end
 	petLook = look
 	petRoot:SetBackdropColor(0, 0, 0, db.nobg and 0 or db.dark)
 	for i = 1, table.getn(petThin) do petThin[i]:Hide() end
-	if border ~= "none" then ThinBorder(petRoot, petThin, race, petWidth, petHeight) end
+	for i = 1, table.getn(petRails) do petRails[i]:Hide() end
+	if border == "frame" and HasArt() then
+		FrameArt(petRoot, petRails, petWidth, petHeight)
+	elseif border ~= "none" then
+		ThinBorder(petRoot, petThin, race, petWidth, petHeight)
+	end
 end
 
 local function ApplyTheme()
@@ -613,16 +747,19 @@ local function ApplyTheme()
 
 	for i = 1, table.getn(sides) do sides[i]:Hide() end
 	for i = 1, table.getn(thin) do thin[i]:Hide() end
+	for i = 1, table.getn(rails) do rails[i]:Hide() end
+	if border == "frame" and not HasArt() then border = "theme" end
 	-- The drag strip: the whole beam, or just the top edge.
-	handle:SetHeight(border == "theme" and 24 or TRIM)
+	handle:SetHeight((border == "theme" or border == "frame") and 24 or TRIM)
 	root:SetBackdropColor(0, 0, 0, db.nobg and 0 or db.dark)
 	root:SetBackdropBorderColor(0.45, 0.42, 0.36, (border == "theme" and not db.nobg) and 1 or 0)
 	if border ~= "theme" then
 		beam:Hide()
 		if border == "vines" then ThinBorder(root, thin, Race(), width, height) end
+		if border == "frame" then FrameArt(root, rails, width, height) end
 		return
 	end
-	if not IsAddOnLoaded("WIIIUI") then
+	if not HasArt() then
 		beam:Hide()
 		return
 	end
@@ -672,13 +809,18 @@ local function ApplyTheme()
 	end
 end
 
+-- Room for the four-sided border, where nothing has been moved yet.
+local function FrameRoom()
+	return Border() == "frame" and HasArt() and 30 * PanelWidth(size) / PanelWidth(NORMAL) or 0
+end
+
 local function Place()
 	root:SetScale(db.scale)
 	root:ClearAllPoints()
 	if db.x then
 		root:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db.x / db.scale, db.y / db.scale)
 	else
-		root:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 24 / db.scale, -150 / db.scale)
+		root:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 24 / db.scale + FrameRoom(), -150 / db.scale)
 	end
 end
 
@@ -689,7 +831,7 @@ local function PlacePets()
 	if db.petx then
 		petRoot:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db.petx / db.scale, db.pety / db.scale)
 	else
-		petRoot:SetPoint("TOPLEFT", root, "BOTTOMLEFT", 0, -16)
+		petRoot:SetPoint("TOPLEFT", root, "BOTTOMLEFT", 0, -16 - 2 * FrameRoom())
 	end
 end
 
@@ -799,7 +941,7 @@ local function Build()
 	beam = handle:CreateTexture(nil, "ARTWORK")
 
 	root.groups = {}
-	for i = 1, 8 do
+	for i = 1, 9 do
 		local fs = root:CreateFontString(nil, "OVERLAY")
 		Font(fs, 10)
 		fs:SetTextColor(1, 0.82, 0.2)
@@ -919,11 +1061,27 @@ local function UpdateRoster()
 	for g = 1, 8 do
 		if filled[g] then rows = rows + 1; row[g] = rows end
 	end
-	for g = 1, 8 do
+	-- Pets can be a ninth group under the others, with as many to a line as fit.
+	local rowHeight, petLines, perLine, petCount = size.h, 0, 5, 0
+	for i = 1, shown do
+		if list[i].pet then petCount = petCount + 1 end
+	end
+	if db.pets == "owner" and petCount > 0 then
+		rowHeight = math.max(rowHeight, size.pet.drop + size.pet.h)
+	elseif db.pets == "group" and petCount > 0 then
+		perLine = math.max(1, math.floor(widest / size.petcard.w + 0.001))
+		petLines = math.ceil(petCount / perLine)
+		widest = math.max(widest, math.min(perLine, petCount) * size.petcard.w)
+		row[9] = rows + 1
+	end
+	local petsTop = -size.pad - rows * rowHeight
+	for g = 1, 9 do
 		local fs = root.groups[g]
-		if row[g] and rows > 1 and db.numbers then
+		if row[g] and (rows > 1 or row[9]) and db.numbers then
+			local y = -size.pad - (row[g] - 1) * rowHeight - size.icon / 2 - 1
+			if g == 9 then y = petsTop - size.petcard.icon / 2 - 1 end
 			fs:ClearAllPoints()
-			fs:SetPoint("CENTER", root, "TOPLEFT", size.gutter / 2 + 2, -size.pad - (row[g] - 1) * size.h - size.icon / 2 - 1)
+			fs:SetPoint("CENTER", root, "TOPLEFT", size.gutter / 2 + 2, y)
 			fs:SetText(g)
 			fs:Show()
 		else
@@ -942,14 +1100,20 @@ local function UpdateRoster()
 			members = members + 1
 			card = cards[members] or MakeCard(cards, "WIIIUI_RaidCard", members)
 		end
-		if m.pet and db.pets == "window" then
-			local line = math.floor((pets - 1) / 5)
-			anchor = petRoot
-			x, y = size.pad + (pets - 1 - line * 5) * size.w, -size.pad - line * size.h
+		if m.pet and db.pets ~= "owner" then
+			layout = size.petcard
+			local line = math.floor((pets - 1) / perLine)
+			x, y = (pets - 1 - line * perLine) * layout.w, -line * layout.h
+			if db.pets == "window" then
+				anchor = petRoot
+				x, y = x + size.pad, y - size.pad
+			else
+				x, y = x + size.gutter, y + petsTop
+			end
 		else
 			if m.pet then layout = size.pet end
 			x = size.gutter + filled[m.group] - (layout.near or 0)
-			y = -size.pad - (row[m.group] - 1) * size.h - (layout.drop or 0)
+			y = -size.pad - (row[m.group] - 1) * rowHeight - (layout.drop or 0)
 			filled[m.group] = filled[m.group] + layout.w
 			widest = math.max(widest, filled[m.group])
 		end
@@ -976,12 +1140,12 @@ local function UpdateRoster()
 	ClearCards(cards, members + 1)
 	ClearCards(petCards, pets + 1)
 
-	currentWidth, currentHeight = size.gutter + widest + size.pad, size.pad * 2 + rows * size.h
+	currentWidth, currentHeight = size.gutter + widest + size.pad, size.pad * 2 + rows * rowHeight + petLines * size.petcard.h
 	root:SetWidth(currentWidth)
 	root:SetHeight(currentHeight)
 	if db.pets == "window" and pets > 0 then
-		petWidth = size.pad * 2 + math.min(5, pets) * size.w
-		petHeight = size.pad * 2 + math.ceil(pets / 5) * size.h
+		petWidth = size.pad * 2 + math.min(5, pets) * size.petcard.w
+		petHeight = size.pad * 2 + math.ceil(pets / 5) * size.petcard.h
 		petRoot:SetWidth(petWidth)
 		petRoot:SetHeight(petHeight)
 		petRoot:Show()
@@ -1120,7 +1284,7 @@ local HEALTH_EVENTS = {
 
 local DEFAULTS = {
 	party = true, names = true, mana = true, marks = true, debuffs = true, numbers = true, tooltips = true,
-	flash = true, trueshot = true, locked = false, feign = "brief", health = "health", fade = 0.45, dark = 0.8,
+	flash = true, trueshot = true, locked = false, feign = "brief", health = "health", fade = 0.45, dark = 0.8, petscale = 1,
 }
 
 local driver = CreateFrame("Frame")
@@ -1140,7 +1304,9 @@ driver:SetScript("OnEvent", function()
 		db.fade, db.dark = math.max(0.1, math.min(1, db.fade)), math.max(0.1, math.min(1, db.dark))
 		if not THEMES[db.race or ""] then db.race = nil end
 		if db.portrait ~= "2d" and db.portrait ~= "3d" then db.portrait = "icon" end
-		if db.pets ~= "owner" and db.pets ~= "window" then db.pets = "off" end
+		if type(db.lasttheme) ~= "string" then db.lasttheme = nil end
+		if db.pets ~= "owner" and db.pets ~= "group" and db.pets ~= "window" then db.pets = "off" end
+		db.petscale = math.max(0.5, math.min(2, db.petscale))
 		db.inset = math.max(0, math.min(6, tonumber(db.inset) or 2))
 		if type(db.border) ~= "table" then
 			db.border = {}
@@ -1220,7 +1386,7 @@ end)
 ------------------------------------------------------------------------
 
 local SIZE_NAMES = { normal = "normal", compact = "compact", super = "super compact" }
-local BORDER_NAMES = { theme = "theme art", vines = "thin", none = "none" }
+local BORDER_NAMES = { theme = "theme art", vines = "thin", none = "none", frame = "theme art on all sides" }
 local RACES = { "nightelf", "human", "orc", "undead" }
 local RACE_NAMES = { nightelf = "Night Elf", human = "Human", orc = "Orc", undead = "Undead" }
 local options
@@ -1232,12 +1398,16 @@ end
 local function SetSize(key)
 	if key == "super" then db.compact = "super" else db.compact = key == "compact" end
 	PickSize()
+	Place()
+	PlacePets()
 	rosterDirty = true
 	RefreshOptions()
 end
 
 local function SetBorder(key)
 	db.border[size.key] = key
+	Place()
+	PlacePets()
 	if active then ApplyTheme() end
 	RefreshOptions()
 end
@@ -1262,11 +1432,18 @@ local function SetPortrait(kind)
 	RefreshOptions()
 end
 
-local PETS = { "off", "owner", "window" }
-local PET_NAMES = { off = "Off", owner = "Next to owner", window = "Separate window" }
+local PETS = { "off", "owner", "group", "window" }
+local PET_NAMES = { off = "Off", owner = "Next to owner", group = "Raid group 9", window = "Separate window" }
 
 local function SetPets(where)
 	db.pets = where
+	rosterDirty = true
+	RefreshOptions()
+end
+
+local function SetPetScale(value)
+	db.petscale = math.max(0.5, math.min(2, value))
+	PickSize()
 	rosterDirty = true
 	RefreshOptions()
 end
@@ -1461,7 +1638,8 @@ local function Radios(title, choices, get, set)
 	at = at - 17
 	for i = 1, table.getn(choices) do
 		local key = choices[i][1]
-		OptionCheck("UIRadioButtonTemplate", 16, choices[i][2], 4 + (i - 1) * 82, function() return get() == key end, function() set(key) end)
+		if i == 4 then at = at - 20 end
+		OptionCheck("UIRadioButtonTemplate", 16, choices[i][2], 4 + math.mod(i - 1, 3) * 82, function() return get() == key end, function() set(key) end)
 	end
 	at = at - 28
 end
@@ -1526,7 +1704,7 @@ local function BuildLook()
 		function(key) if key == "auto" then SetRace(nil) else SetRace(key) end end)
 	at = at - 6
 	Radios(function() return "Border for " .. SIZE_NAMES[size.key] .. " size" end,
-		{ { "theme", "Theme art" }, { "vines", "Thin" }, { "none", "None" } }, Border, SetBorder)
+		{ { "theme", "Theme art" }, { "vines", "Thin" }, { "none", "None" }, { "frame", "Theme art on all sides" } }, Border, SetBorder)
 	Check("Dark background", function() return not db.nobg end, SetBackground)
 	Slider("Dark", function() return "Background: " .. Percent(db.dark) end, 0.1, 1, 0.05, "10%", "100%",
 		function() return db.dark end, SetDark)
@@ -1556,6 +1734,8 @@ local function BuildMembers()
 
 	Section("Pets")
 	DropDown("Pets", PETS, PET_NAMES, function() return db.pets end, SetPets)
+	Slider("PetScale", function() return "Pet scale: " .. Percent(db.petscale) end, 0.5, 2, 0.05, "50%", "200%",
+		function() return db.petscale end, SetPetScale)
 
 	Section("Bars and text")
 	DropDown("Health bars", HEALTHS, HEALTH_NAMES, function() return db.health end, SetHealth)
@@ -1713,7 +1893,7 @@ end
 -- /wc3rf
 ------------------------------------------------------------------------
 
-local NEXT_BORDER = { theme = "vines", vines = "none", none = "theme" }
+local NEXT_BORDER = { theme = "vines", vines = "none", none = "frame", frame = "theme" }
 local COMMANDS = {}
 
 for i = 1, table.getn(TOGGLES) do
@@ -1784,8 +1964,14 @@ COMMANDS.pets = function(arg)
 		if arg == PETS[i] then pick = arg end
 		if arg == "" and db.pets == PETS[i] then pick = PETS[i + 1] or PETS[1] end
 	end
+	if arg == "9" then pick = "group" end
 	if pick then SetPets(pick) end
-	Print("pets: " .. string.lower(PET_NAMES[db.pets]) .. "." .. (pick and "" or " Choose with /wc3rf pets off, owner or window."))
+	Print("pets: " .. string.lower(PET_NAMES[db.pets]) .. "." .. (pick and "" or " Choose with /wc3rf pets off, owner, group or window."))
+end
+
+COMMANDS.petscale = function(arg)
+	if tonumber(arg) then SetPetScale(tonumber(arg)) end
+	Print("pet scale " .. db.petscale .. "." .. (tonumber(arg) and "" or " Set it with /wc3rf petscale 0.5 to 2."))
 end
 
 COMMANDS.health = function(arg)
@@ -1809,7 +1995,7 @@ COMMANDS.dark = function(arg)
 end
 
 COMMANDS.border = function(arg)
-	if arg == "thin" then arg = "vines" end
+	if arg == "thin" then arg = "vines" elseif arg == "all" then arg = "frame" end
 	SetBorder(BORDER_NAMES[arg] and arg or NEXT_BORDER[Border()])
 	Print("border for the " .. SIZE_NAMES[size.key] .. " size: " .. BORDER_NAMES[Border()] .. ".")
 end
@@ -1831,8 +2017,8 @@ end
 
 COMMANDS.help = function()
 	Print("/wc3rf opens the options. Click a member to target, Alt-click to assist, right-click for the menu.")
-	Print("Look: race [auto, nightelf, human, orc, undead], border [theme, thin, none], background, dark [10-100], portrait [icon, 2d, 3d], inset [0-6], health [health, class]")
-	Print("Layout: compact, super, scale [0.5-2], pets [off, owner, window], party, replace, numbers, lock, reset, test [1-40]")
+	Print("Look: race [auto, nightelf, human, orc, undead], border [theme, all, thin, none], background, dark [10-100], portrait [icon, 2d, 3d], inset [0-6], health [health, class]")
+	Print("Layout: compact, super, scale [0.5-2], pets [off, owner, group, window], petscale [0.5-2], party, replace, numbers, lock, reset, test [1-40]")
 	Print("Show: names, mana, marks, debuffs, tooltips, flash, trueshot, feign [off, brief, always], fade [10-100]")
 end
 

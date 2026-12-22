@@ -9,7 +9,7 @@ Party and raid frames for WoW 1.12 (Turtle WoW, RavenCraft) that look like Warcr
 - Class icons with health and mana bars, one row per raid group, from 5 to 40 players
 - Fits every WIIIUI race: Night Elf, Human, Orc or Undead. It matches your WIIIUI theme by itself, or you can pick one
 - Class icons, 2D portraits or live 3D portraits
-- Pets next to their owner or in their own window
+- Pets next to their owner, as a ninth raid group, or in their own window
 - Three sizes, plus a thin border for each race or no border at all
 - Extra prompts for hunters: Trueshot Aura and Feign Death
 
@@ -26,7 +26,7 @@ Everything else is optional:
 
 | Addon or mod | What it adds |
 |---|---|
-| [WIIIUI](https://github.com/medarrow/WIIIUI) | The theme art. Without it you get a plain panel or the thin borders. |
+| [WIIIUI](https://github.com/medarrow/WIIIUI) | The theme art. It only has to be installed: the art also works while WIIIUI is disabled. Without it you get a plain panel or the thin borders. |
 | [ClassicAPI](https://github.com/brues-code/ClassicAPI) | Fades members at 40 yards instead of 28. |
 | SuperWoW or Nampower | Mouseover macros work on the frames. |
 
@@ -48,7 +48,7 @@ Type `/wc3rf`, or right-click the panel's top edge, to open the options window:
 
 **Look**
 - **Race:** Match WIIIUI, Night Elf, Human, Orc or Undead. This only changes the raid frames, not WIIIUI itself.
-- **Border:** Theme art (needs WIIIUI), Thin (vines, stone, iron or bones, depending on the race), or None. Each size remembers its own choice.
+- **Border:** Theme art, Thin (vines, stone, iron or bones, depending on the race), None, or Theme art on all sides. The theme art needs WIIIUI to be installed. Each size remembers its own choice.
 - **Dark background**, and how dark it is
 
 **Layout**
@@ -61,7 +61,8 @@ Type `/wc3rf`, or right-click the panel's top edge, to open the options window:
 - **Portrait inset:** how far the pictures sit inside their frames, from 0 to 6 (normally 2). This includes class icons and pets.
 
 **Pets**
-- Off, Next to owner, or Separate window. Pets have their owner's class colour. The window starts under the main panel; shift-drag its top edge to put it anywhere. It uses the thin border.
+- Off, Next to owner, Raid group 9, or Separate window. Pets have their owner's class colour. The window starts under the main panel; shift-drag its top edge to put it anywhere.
+- **Pet scale:** 50% to 200% of a member's size. Pet names are hidden below 70%.
 
 **Bars and text**
 - **Health bars:** By health (green to red) or Class colour
@@ -87,6 +88,10 @@ Each race with theme art (left) and the thin border (right):
 
 ![2D portraits](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/portraits.jpg)
 
+Theme art on all sides, with pets as raid group 9:
+
+![Theme art on all sides for each race](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/all-sides.jpg)
+
 Pets next to their owner or in their own window:
 
 ![Pets next to their owner, and in a separate window](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/pets.jpg)
@@ -109,13 +114,14 @@ Everything in the window also has a command:
 - `/wc3rf race orc`: pick a race; `/wc3rf race auto` matches WIIIUI
 - `/wc3rf portrait 3d`: also `2d` or `icon`
 - `/wc3rf replace`: replace the default frames, or leave them alone
-- `/wc3rf pets owner`: also `window` or `off`
+- `/wc3rf pets owner`: also `group`, `window` or `off`
+- `/wc3rf petscale 0.7`: 0.5 to 2
 - `/wc3rf inset 3`: portrait inset, 0 to 6
 - `/wc3rf health class`: class-coloured health bars; `/wc3rf health health` for green to red
 - `/wc3rf feign off`: also `brief` (5 seconds) or `always`
 - `/wc3rf names`, `mana`, `marks`, `debuffs`, `numbers`, `tooltips`, `flash`, `trueshot`, `lock`: on or off
 - `/wc3rf fade 45`, `/wc3rf dark 80`: out-of-range and background strength, 10 to 100
-- `/wc3rf border`: next border, or name one: `/wc3rf border none`
+- `/wc3rf border`: next border, or name one: `theme`, `all`, `thin` or `none`
 - `/wc3rf background`, `/wc3rf party`: on or off
 - `/wc3rf scale 1.2`: 0.5 to 2
 - `/wc3rf test 20`: preview; `/wc3rf test` to stop
