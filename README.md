@@ -62,6 +62,14 @@ Type `/wc3rf`, or right-click the panel's top edge, to open the options window:
 
 **Pets**
 - Off, Next to owner, Raid group 9, or Separate window. Pets have their owner's class colour. The window starts under the main panel; shift-drag its top edge to put it anywhere.
+- **Pet names** (in Raid group 9 and Separate window, at the normal size):
+  - Petname: "Ashpaw"
+  - Owner on hover: "Ashpaw", and "Esix" while the mouse is over it
+  - Small owner: "Ashpaw", with "Esix" underneath in small, dim letters
+  - Petname (Own): "Ashpaw (Esi)", in slightly wider frames
+  - Petname (Owner): "Ashpaw", with "(Esix)" underneath
+  - Owner's Petname: "Esix's Ashpaw", in wider frames
+  - Owner: "Esix"
 - **Pet scale:** 50% to 200% of a member's size. Pet names are hidden below 70%.
 
 **Bars and text**
@@ -104,6 +112,10 @@ Every size with the thin border (top) and theme art (bottom):
 
 ![Normal, compact and super compact, each with both borders](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/sizes-and-borders.jpg)
 
+Pet name styles:
+
+![Six ways to show pet and owner names](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/pet-names.jpg)
+
 Border off, with and without the dark background:
 
 ![The panel with no border art](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/no-art.jpg)
@@ -116,6 +128,7 @@ Everything in the window also has a command:
 - `/wc3rf replace`: replace the default frames, or leave them alone
 - `/wc3rf pets owner`: also `group`, `window` or `off`
 - `/wc3rf petscale 0.7`: 0.5 to 2
+- `/wc3rf petnames inline`: "Esix's Ashpaw"; also `pet`, `hover`, `small`, `short`, `under` or `owner`
 - `/wc3rf inset 3`: portrait inset, 0 to 6
 - `/wc3rf health class`: class-coloured health bars; `/wc3rf health health` for green to red
 - `/wc3rf feign off`: also `brief` (5 seconds) or `always`

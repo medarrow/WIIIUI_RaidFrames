@@ -62,11 +62,25 @@ local function PickSize()
 	local base = (db.compact == "super" and SUPER) or (db.compact and COMPACT) or NORMAL
 	size = Trimmed(base)
 	-- Pets have a scale of their own: "pet" sits next to its owner, "petcard" is a full card.
-	size.petcard = Scaled(size, db.petscale)
-	if size.names and db.petscale < 0.7 then
-		-- Names would be too small to read.
-		size.petcard.names, size.petcard.h = nil, (size.h - 9) * db.petscale
+	local card, perLine = Scaled(size, 1), 5
+	if card.names then
+		card.nameLines = 1
+		if db.petscale < 0.7 then
+			-- Names would be too small to read.
+			card.names, card.h = nil, card.h - 9
+		elseif db.petnames == "inline" then
+			-- Room for both names on one line; the bars stay as they were.
+			card.w, card.margin, perLine = card.w + 32, card.margin + 32, 3
+		elseif db.petnames == "under" then
+			card.nameLines, card.h = 2, card.h + 9
+		elseif db.petnames == "short" then
+			card.w, card.margin, perLine = card.w + 12, card.margin + 12, 4
+		elseif db.petnames == "small" then
+			card.noteSize, card.h = 6, card.h + 7
+		end
 	end
+	size.petcard = Scaled(card, db.petscale)
+	size.petcard.nameLines, size.petcard.perLine = card.nameLines, perLine
 	size.pet = Scaled(Trimmed(base.pet), db.petscale)
 	size.pet.near = base.pet.near
 	size.pet.drop = math.max(0, size.icon - size.pet.icon)
@@ -409,7 +423,11 @@ local function Card_OnClick()
 	end
 end
 
+local ShowName
+
 local function Card_OnEnter()
+	this.over = true
+	ShowName(this)
 	if this.fake or not this.unit then return end
 	if SetMouseoverUnit then SetMouseoverUnit(this.unit) end
 	if not db.tooltips then return end
@@ -419,6 +437,8 @@ local function Card_OnEnter()
 end
 
 local function Card_OnLeave()
+	this.over = nil
+	ShowName(this)
 	if SetMouseoverUnit then SetMouseoverUnit() end
 	GameTooltip:Hide()
 end
@@ -480,9 +500,40 @@ local function SizeCard(card, size)
 	card.label:ClearAllPoints()
 	card.label:SetPoint("TOP", card, "TOP", 0, size.nameY)
 	card.label:SetWidth(size.w)
-	card.label:SetHeight(size.nameSize + 1)
+	card.label:SetHeight((size.nameSize + 1) * (size.nameLines or 1))
 	Font(card.label, size.nameSize)
+	if size.names and size.noteSize then
+		Font(card.note, size.noteSize)
+		card.note:SetWidth(size.w)
+		card.note:SetHeight(size.noteSize + 1)
+		card.note:Show()
+	else
+		card.note:Hide()
+	end
 	if size.names then card.label:Show() else card.label:Hide() end
+end
+
+-- The first letters of a name, without cutting an accented letter in half.
+local function Shorten(name)
+	local last = 3
+	while (string.byte(name, last + 1) or 0) >= 128 and string.byte(name, last + 1) < 192 do last = last + 1 end
+	return string.sub(name, 1, last)
+end
+
+-- Pets can show their owner's name too.
+local function NameText(card)
+	local name, owner = card.name or "", card.owner
+	if not card.pet or not owner or db.petnames == "pet" then return name end
+	if db.petnames == "inline" then return owner .. "'s " .. name end
+	if db.petnames == "under" then return name .. "\n(" .. owner .. ")" end
+	if db.petnames == "short" then return name .. " (" .. Shorten(owner) .. ")" end
+	if db.petnames == "small" or (db.petnames == "hover" and not card.over) then return name end
+	return owner
+end
+
+function ShowName(card)
+	card.label:SetText(NameText(card))
+	card.note:SetText(card.pet and card.owner or "")
 end
 
 local function MakeCard(pool, name, index)
@@ -544,6 +595,12 @@ local function MakeCard(pool, name, index)
 	Font(card.label, 8)
 	card.label:SetWidth(NORMAL.w)
 	card.label:SetHeight(9)
+
+	-- The owner's name in small, dim letters, for one of the pet name styles.
+	card.note = card:CreateFontString(nil, "OVERLAY")
+	Font(card.note, 6)
+	card.note:SetPoint("TOP", card.label, "BOTTOM", 0, 1)
+	card.note:SetTextColor(0.75, 0.75, 0.75, 0.8)
 
 	card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	card:SetScript("OnClick", Card_OnClick)
@@ -988,7 +1045,7 @@ local function TestRoster()
 		table.insert(list, { fake = s, name = names[c], class = classes[c], group = math.floor((i - 1) / 5) + 1 })
 		if db.pets ~= "off" and (classes[c] == "HUNTER" or classes[c] == "WARLOCK") then
 			local hunter = classes[c] == "HUNTER"
-			table.insert(list, { pet = true, name = hunter and "Ashpaw" or "Zaljub", class = classes[c], group = math.floor((i - 1) / 5) + 1,
+			table.insert(list, { pet = true, name = hunter and "Ashpaw" or "Zaljub", owner = names[c], class = classes[c], group = math.floor((i - 1) / 5) + 1,
 				fake = { online = true, hp = 100 - seed * 0.5, hpMax = 100, mp = 80, mpMax = 100, power = hunter and 2 or 0,
 					range = s.range, family = hunter and "Cat" or "Voidwalker" } })
 		end
@@ -997,10 +1054,10 @@ local function TestRoster()
 end
 
 -- Adds a member's pet right after them. Your own is always "pet", which gets every event.
-local function AddPet(list, unit, class, group)
+local function AddPet(list, unit, class, group, owner)
 	if db.pets == "off" or not UnitExists(unit) then return end
 	if UnitIsUnit(unit, "pet") then unit = "pet" end
-	table.insert(list, { unit = unit, pet = true, name = UnitName(unit), class = class, group = group })
+	table.insert(list, { unit = unit, pet = true, name = UnitName(unit), owner = owner, class = class, group = group })
 end
 
 local function RealRoster()
@@ -1011,19 +1068,19 @@ local function RealRoster()
 			local name, _, group, _, _, class = GetRaidRosterInfo(i)
 			if name then
 				table.insert(list, { unit = "raid" .. i, name = name, class = class, group = group, raidIndex = i })
-				AddPet(list, "raidpet" .. i, class, group)
+				AddPet(list, "raidpet" .. i, class, group, name)
 			end
 		end
 	elseif GetNumPartyMembers() > 0 and db.party then
 		local _, class = UnitClass("player")
 		table.insert(list, { unit = "player", name = UnitName("player"), class = class, group = 1 })
-		AddPet(list, "pet", class, 1)
+		AddPet(list, "pet", class, 1, UnitName("player"))
 		for i = 1, 4 do
 			local unit = "party" .. i
 			if GetPartyMember(i) then
 				_, class = UnitClass(unit)
 				table.insert(list, { unit = unit, name = UnitName(unit), class = class, group = 1 })
-				AddPet(list, "partypet" .. i, class, 1)
+				AddPet(list, "partypet" .. i, class, 1, UnitName(unit))
 			end
 		end
 	end
@@ -1032,7 +1089,7 @@ end
 
 local function ClearCards(pool, from)
 	for i = from, table.getn(pool) do
-		pool[i].unit, pool[i].face = nil, nil
+		pool[i].unit, pool[i].face, pool[i].over = nil, nil, nil
 		pool[i]:Hide()
 	end
 end
@@ -1062,7 +1119,7 @@ local function UpdateRoster()
 		if filled[g] then rows = rows + 1; row[g] = rows end
 	end
 	-- Pets can be a ninth group under the others, with as many to a line as fit.
-	local rowHeight, petLines, perLine, petCount = size.h, 0, 5, 0
+	local rowHeight, petLines, perLine, petCount = size.h, 0, size.petcard.perLine, 0
 	for i = 1, shown do
 		if list[i].pet then petCount = petCount + 1 end
 	end
@@ -1119,13 +1176,13 @@ local function UpdateRoster()
 		end
 		live[i] = card
 		card.unit, card.fake, card.name, card.class, card.pet = m.unit, m.fake, m.name, m.class, m.pet
-		card.group, card.raidIndex = m.group, m.raidIndex
+		card.group, card.raidIndex, card.owner = m.group, m.raidIndex, m.owner
 		SizeCard(card, layout)
 		card:ClearAllPoints()
 		card:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, y)
 
 		local color = RAID_CLASS_COLORS[m.class or ""] or { r = 1, g = 1, b = 1 }
-		card.label:SetText(m.name or "")
+		ShowName(card)
 		card.label:SetTextColor(color.r, color.g, color.b)
 
 		if m.unit then
@@ -1144,8 +1201,8 @@ local function UpdateRoster()
 	root:SetWidth(currentWidth)
 	root:SetHeight(currentHeight)
 	if db.pets == "window" and pets > 0 then
-		petWidth = size.pad * 2 + math.min(5, pets) * size.petcard.w
-		petHeight = size.pad * 2 + math.ceil(pets / 5) * size.petcard.h
+		petWidth = size.pad * 2 + math.min(perLine, pets) * size.petcard.w
+		petHeight = size.pad * 2 + math.ceil(pets / perLine) * size.petcard.h
 		petRoot:SetWidth(petWidth)
 		petRoot:SetHeight(petHeight)
 		petRoot:Show()
@@ -1254,7 +1311,7 @@ local function Tick(full)
 			-- A new pet's name can arrive late.
 			if c.pet and c.unit then
 				c.name = UnitName(c.unit) or c.name
-				c.label:SetText(c.name or "")
+				ShowName(c)
 			end
 			UpdateCard(c)
 			UpdateDebuff(c)
@@ -1282,9 +1339,11 @@ local HEALTH_EVENTS = {
 	UNIT_DISPLAYPOWER = true,
 }
 
+local PET_NAME_STYLES = { pet = true, hover = true, small = true, short = true, under = true, inline = true, owner = true }
+
 local DEFAULTS = {
 	party = true, names = true, mana = true, marks = true, debuffs = true, numbers = true, tooltips = true,
-	flash = true, trueshot = true, locked = false, feign = "brief", health = "health", fade = 0.45, dark = 0.8, petscale = 1,
+	flash = true, trueshot = true, locked = false, feign = "brief", health = "health", fade = 0.45, dark = 0.8, petscale = 1, petnames = "pet",
 }
 
 local driver = CreateFrame("Frame")
@@ -1307,6 +1366,7 @@ driver:SetScript("OnEvent", function()
 		if type(db.lasttheme) ~= "string" then db.lasttheme = nil end
 		if db.pets ~= "owner" and db.pets ~= "group" and db.pets ~= "window" then db.pets = "off" end
 		db.petscale = math.max(0.5, math.min(2, db.petscale))
+		if not PET_NAME_STYLES[db.petnames] then db.petnames = "pet" end
 		db.inset = math.max(0, math.min(6, tonumber(db.inset) or 2))
 		if type(db.border) ~= "table" then
 			db.border = {}
@@ -1437,6 +1497,16 @@ local PET_NAMES = { off = "Off", owner = "Next to owner", group = "Raid group 9"
 
 local function SetPets(where)
 	db.pets = where
+	rosterDirty = true
+	RefreshOptions()
+end
+
+local PETNAMES = { "pet", "hover", "small", "short", "under", "inline", "owner" }
+local PETNAME_NAMES = { pet = "Petname", hover = "Owner on hover", small = "Small owner", short = "Petname (Own)", inline = "Owner's Petname", under = "Petname (Owner)", owner = "Owner" }
+
+local function SetPetNames(style)
+	db.petnames = style
+	PickSize()
 	rosterDirty = true
 	RefreshOptions()
 end
@@ -1734,6 +1804,7 @@ local function BuildMembers()
 
 	Section("Pets")
 	DropDown("Pets", PETS, PET_NAMES, function() return db.pets end, SetPets)
+	DropDown("Pet names", PETNAMES, PETNAME_NAMES, function() return db.petnames end, SetPetNames)
 	Slider("PetScale", function() return "Pet scale: " .. Percent(db.petscale) end, 0.5, 2, 0.05, "50%", "200%",
 		function() return db.petscale end, SetPetScale)
 
@@ -1974,6 +2045,11 @@ COMMANDS.petscale = function(arg)
 	Print("pet scale " .. db.petscale .. "." .. (tonumber(arg) and "" or " Set it with /wc3rf petscale 0.5 to 2."))
 end
 
+COMMANDS.petnames = function(arg)
+	if PETNAME_NAMES[arg] then SetPetNames(arg) end
+	Print("pet names: " .. PETNAME_NAMES[db.petnames] .. "." .. (PETNAME_NAMES[arg] and "" or " Choose with /wc3rf petnames pet, hover, small, short, under, inline or owner."))
+end
+
 COMMANDS.health = function(arg)
 	SetHealth(HEALTH_NAMES[arg] and arg or (db.health == "class" and "health" or "class"))
 	Print("health bar colour: " .. string.lower(HEALTH_NAMES[db.health]) .. ".")
@@ -2018,7 +2094,7 @@ end
 COMMANDS.help = function()
 	Print("/wc3rf opens the options. Click a member to target, Alt-click to assist, right-click for the menu.")
 	Print("Look: race [auto, nightelf, human, orc, undead], border [theme, all, thin, none], background, dark [10-100], portrait [icon, 2d, 3d], inset [0-6], health [health, class]")
-	Print("Layout: compact, super, scale [0.5-2], pets [off, owner, group, window], petscale [0.5-2], party, replace, numbers, lock, reset, test [1-40]")
+	Print("Layout: compact, super, scale [0.5-2], pets [off, owner, group, window], petscale [0.5-2], petnames [pet, hover, small, short, under, inline, owner], party, replace, numbers, lock, reset, test [1-40]")
 	Print("Show: names, mana, marks, debuffs, tooltips, flash, trueshot, feign [off, brief, always], fade [10-100]")
 end
 

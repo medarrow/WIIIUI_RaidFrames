@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0
+
+- Pet names can include the owner's: "Esix's Ashpaw", "Ashpaw" with "(Esix)" underneath, or just "Esix" (also `/wc3rf petnames`)
+- Quieter styles too: a short tag ("Ashpaw (Esi)"), the owner in small dim letters underneath, or the owner only while you hover
+
 ## 1.5.0
 
 - New border: "Theme art on all sides" puts WIIIUI's top beam around the whole panel, and the pet window (also `/wc3rf border all`)
