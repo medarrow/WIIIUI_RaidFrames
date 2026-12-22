@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0
+
+- Eight player-made themes: High Elf, Blood Elf, Tauren, Gnome and Goblin by Jirry, and Nerubian, Queensland and Void by nobrains21. They have theme art, all sides and thin borders, and work without WIIIUI
+- "Race" in the options is now "Theme" (also `/wc3rf theme`; `/wc3rf race` still works)
+
 ## 1.6.0
 
 - Pet names can include the owner's: "Esix's Ashpaw", "Ashpaw" with "(Esix)" underneath, or just "Esix" (also `/wc3rf petnames`)

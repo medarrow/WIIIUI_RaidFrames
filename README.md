@@ -7,7 +7,7 @@ Party and raid frames for WoW 1.12 (Turtle WoW, RavenCraft) that look like Warcr
 *The pictures here are mockups: the addon's own layout drawn over a WIIIUI screenshot.*
 
 - Class icons with health and mana bars, one row per raid group, from 5 to 40 players
-- Fits every WIIIUI race: Night Elf, Human, Orc or Undead. It matches your WIIIUI theme by itself, or you can pick one
+- Fits every WIIIUI race: Night Elf, Human, Orc or Undead, plus eight player-made themes. It matches your WIIIUI theme by itself, or you can pick one
 - Class icons, 2D portraits or live 3D portraits
 - Pets next to their owner, as a ninth raid group, or in their own window
 - Three sizes, plus a thin border for each race or no border at all
@@ -26,7 +26,7 @@ Everything else is optional:
 
 | Addon or mod | What it adds |
 |---|---|
-| [WIIIUI](https://github.com/medarrow/WIIIUI) | The theme art. It only has to be installed: the art also works while WIIIUI is disabled. Without it you get a plain panel or the thin borders. |
+| [WIIIUI](https://github.com/medarrow/WIIIUI) | The theme art. It only has to be installed: the art also works while WIIIUI is disabled. Without it, those four races get a plain panel or the thin borders. The player-made themes are included and don't need it. |
 | [ClassicAPI](https://github.com/brues-code/ClassicAPI) | Fades members at 40 yards instead of 28. |
 | SuperWoW or Nampower | Mouseover macros work on the frames. |
 
@@ -47,8 +47,8 @@ The default party frames and Turtle's own raid frames are hidden while this pane
 Type `/wc3rf`, or right-click the panel's top edge, to open the options window:
 
 **Look**
-- **Race:** Match WIIIUI, Night Elf, Human, Orc or Undead. This only changes the raid frames, not WIIIUI itself.
-- **Border:** Theme art, Thin (vines, stone, iron or bones, depending on the race), None, or Theme art on all sides. The theme art needs WIIIUI to be installed. Each size remembers its own choice.
+- **Theme:** Match WIIIUI, Night Elf, Human, Orc or Undead, or a player-made one: High Elf, Blood Elf, Tauren, Gnome, Goblin, Nerubian, Queensland or Void. This only changes the raid frames, not WIIIUI itself.
+- **Border:** Theme art, Thin (vines, stone, iron, bones and so on, depending on the theme), None, or Theme art on all sides. For the first four races, the theme art needs WIIIUI to be installed. Each size remembers its own choice.
 - **Dark background**, and how dark it is
 
 **Layout**
@@ -92,6 +92,10 @@ Each race with theme art (left) and the thin border (right):
 
 ![Night Elf, Human, Orc and Undead borders](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/races.jpg)
 
+The player-made themes, with theme art on all sides:
+
+![High Elf, Blood Elf, Tauren, Gnome, Goblin, Nerubian, Queensland and Void](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/player-themes.jpg)
+
 2D portraits at each size, shown here with the stock race pictures:
 
 ![2D portraits](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/portraits.jpg)
@@ -123,7 +127,7 @@ Border off, with and without the dark background:
 ## Commands
 Everything in the window also has a command:
 - `/wc3rf compact`, `/wc3rf super`: switch to that size; same again for normal
-- `/wc3rf race orc`: pick a race; `/wc3rf race auto` matches WIIIUI
+- `/wc3rf theme orc`: pick a theme; `/wc3rf theme auto` matches WIIIUI, and `/wc3rf theme` lists them all
 - `/wc3rf portrait 3d`: also `2d` or `icon`
 - `/wc3rf replace`: replace the default frames, or leave them alone
 - `/wc3rf pets owner`: also `group`, `window` or `off`
@@ -143,7 +147,21 @@ Everything in the window also has a command:
 
 ## Credits
 - [WIIIUI](https://github.com/Fiurs-Hearth/WIIIUI) by Fiur: the UI this goes with, its theme art, and the screenshot behind the mockups. Its art is loaded from your own copy of WIIIUI and isn't included here.
+- The player-made themes, from [WIIIUI's list of custom themes](https://github.com/Fiurs-Hearth/WIIIUI#player-made-custom-themes):
+
+  | Theme | Made for WIIIUI by | Based on |
+  |---|---|---|
+  | [High Elf](https://www.mediafire.com/file/l7npfxg7oaniq2w/HighelfUI.rar/file) | Jirry | Sin'dorei UI by BlackDeath |
+  | [Blood Elf](https://www.mediafire.com/file/ibkifm95o6vl1ab/BloodelfUI.rar/file) | Jirry | Sin'dorei UI by BlackDeath |
+  | [Tauren](https://www.mediafire.com/file/x8bv3xbspxc6u2l/TaurenUI.rar/file) | Jirry | Lost Tribe UI by Spellbound |
+  | [Gnome](https://www.mediafire.com/file/gxixndwtmmxs03l/GnomeUI.rar/file) | Jirry | SPuiBETA_Tile by Solu9 |
+  | [Goblin](https://www.mediafire.com/file/m3xh9rulsjp4mza/GoblinUI.rar/file) | Jirry | Goblin UI by MiniMage |
+  | [Nerubian](https://github.com/nobrains21/WIIIUI-NerubUI) | nobrains21 | [NerubianUI](https://www.deviantart.com/unwirklich/art/Nerubian-Interface-189419574) by unwirklich |
+  | [Queensland](https://github.com/nobrains21/WIIIUI-QueenslandUI) | nobrains21 | QueenslandUI by [i3lackdeath](https://www.hiveworkshop.com/members/i3lackdeath.169700/) |
+  | [Void](https://github.com/nobrains21/WIIIUI-VoidUI) | nobrains21 | [Heaven's Fall](https://www.hiveworkshop.com/threads/heavens-fall-melee-gameplay-mod.221137/) UI by [Spellbound](https://www.hiveworkshop.com/members/spellbound.116571/) |
+
+  Only the top beam and side trim of each are included. The thin borders are cut from them. If you made any of this art and want it changed or removed, please [open an issue](https://github.com/medarrow/WIIIUI_RaidFrames/issues).
 - Warcraft and its icons belong to Blizzard Entertainment.
 
 ## License
-[MIT](LICENSE)
+The code is [MIT](LICENSE). The player-made theme art isn't covered by it and belongs to its creators.

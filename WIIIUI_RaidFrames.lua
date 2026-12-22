@@ -122,6 +122,15 @@ local THEMES = {
 	human    = { beam = {512, 64, 61, 512, 15, 56},  side = {32, 512, 0, 32, 0, 512},   sideW = 8,  drop = 3 },
 	orc      = { beam = {512, 64, 0, 512, 17, 64},   side = {32, 512, 0, 32, 0, 512},   sideW = 8,  drop = 3 },
 	undead   = { beam = {512, 64, 0, 295, 1, 64},    side = {32, 512, 0, 32, 0, 512},   sideW = 8,  drop = 13, shift = -12 },
+	-- Player-made themes. Their art is in this addon's own folder, see art\CREDITS.md.
+	highelf = { own = true, beam = {512, 64, 75, 511, 15, 64}, side = {32, 512, 0, 32, 0, 512}, sideW = 8, drop = 3 },
+	bloodelf = { own = true, beam = {512, 64, 75, 511, 15, 64}, side = {32, 512, 0, 32, 0, 512}, sideW = 8, drop = 3 },
+	tauren = { own = true, beam = {512, 64, 65, 512, 3, 64}, side = {32, 512, 0, 32, 0, 512}, sideW = 8, drop = 3 },
+	gnome = { own = true, beam = {512, 64, 65, 512, 15, 62}, side = {32, 512, 0, 32, 0, 512}, sideW = 8, drop = 3 },
+	goblin = { own = true, beam = {512, 64, 9, 512, 23, 64}, side = {32, 512, 0, 32, 0, 512}, sideW = 8, drop = 3 },
+	nerubian = { own = true, beam = {512, 64, 66, 512, 12, 57}, side = {32, 512, 0, 32, 0, 512}, sideW = 8, drop = 3 },
+	queensland = { own = true, beam = {512, 64, 59, 512, 0, 58}, side = {32, 512, 0, 32, 0, 512}, sideW = 8, drop = 3 },
+	void = { own = true, beam = {512, 64, 48, 512, 13, 59}, side = {32, 512, 0, 32, 0, 512}, sideW = 8, drop = 3 },
 }
 
 -- "cards" and "petCards" hold every card made so far; "live" is the ones on screen.
@@ -133,6 +142,14 @@ local RAILS = {
 	human    = { side = {61, 512, 15, 56}, scale = 0.55, drop = 3 },
 	orc      = { side = {10, 512, 17, 64}, scale = 0.5, drop = 3 },
 	undead   = { side = {50, 284, 1, 43}, scale = 0.6, drop = 3, corner = {0, 48, 1, 56} },
+	highelf = { side = {75, 511, 15, 64}, scale = 0.5, drop = 3 },
+	bloodelf = { side = {75, 511, 15, 64}, scale = 0.5, drop = 3 },
+	tauren = { side = {66, 511, 3, 54}, scale = 0.5, drop = 3 },
+	gnome = { side = {65, 512, 15, 62}, scale = 0.5, drop = 3 },
+	goblin = { side = {20, 512, 23, 64}, scale = 0.5, drop = 3 },
+	nerubian = { side = {66, 512, 12, 57}, scale = 0.5, drop = 3 },
+	queensland = { side = {66, 508, 0, 58}, scale = 0.5, drop = 3 },
+	void = { side = {60, 512, 13, 59}, scale = 0.5, drop = 3 },
 }
 
 local cards, petCards, live, unitCard, nameCard = {}, {}, {}, {}, {}
@@ -637,6 +654,19 @@ local function Race()
 	return THEMES[name] and name or "orc"
 end
 
+local function HasThemeArt()
+	return THEMES[Race()].own or HasArt()
+end
+
+-- The files for the theme's top beam and side trim.
+local function BeamFile()
+	return THEMES[Race()].own and ART .. Race() .. "_beam" or WC3 .. ThemeName() .. "\\actionbar\\ext1"
+end
+
+local function SideFile()
+	return THEMES[Race()].own and ART .. Race() .. "_side" or WC3 .. ThemeName() .. "\\bottom right\\BottomRight_Middle"
+end
+
 -- One edge of the thin border: repeats the race's trim along the edge, centred on it.
 local TRIM, TRIM_LENGTH, CORNER = 12, 96, 14
 local CORNERS = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }
@@ -744,7 +774,7 @@ end
 local function FrameArt(frame, pool, width, height)
 	local race = Race()
 	local info, rail = THEMES[race], RAILS[race]
-	local file = WC3 .. ThemeName() .. "\\actionbar\\ext1"
+	local file = BeamFile()
 	-- Smaller sizes get thinner beams.
 	local k = PanelWidth(size) / PanelWidth(NORMAL)
 	local scale, drop = rail.scale * k, rail.drop * k
@@ -786,7 +816,7 @@ local function ApplyPetTheme()
 	petRoot:SetBackdropColor(0, 0, 0, db.nobg and 0 or db.dark)
 	for i = 1, table.getn(petThin) do petThin[i]:Hide() end
 	for i = 1, table.getn(petRails) do petRails[i]:Hide() end
-	if border == "frame" and HasArt() then
+	if border == "frame" and HasThemeArt() then
 		FrameArt(petRoot, petRails, petWidth, petHeight)
 	elseif border ~= "none" then
 		ThinBorder(petRoot, petThin, race, petWidth, petHeight)
@@ -805,7 +835,7 @@ local function ApplyTheme()
 	for i = 1, table.getn(sides) do sides[i]:Hide() end
 	for i = 1, table.getn(thin) do thin[i]:Hide() end
 	for i = 1, table.getn(rails) do rails[i]:Hide() end
-	if border == "frame" and not HasArt() then border = "theme" end
+	if border == "frame" and not HasThemeArt() then border = "theme" end
 	-- The drag strip: the whole beam, or just the top edge.
 	handle:SetHeight((border == "theme" or border == "frame") and 24 or TRIM)
 	root:SetBackdropColor(0, 0, 0, db.nobg and 0 or db.dark)
@@ -816,7 +846,7 @@ local function ApplyTheme()
 		if border == "frame" then FrameArt(root, rails, width, height) end
 		return
 	end
-	if not HasArt() then
+	if not HasThemeArt() then
 		beam:Hide()
 		return
 	end
@@ -826,7 +856,7 @@ local function ApplyTheme()
 	-- A narrower panel gets a proportionally smaller beam and trim.
 	local k = PanelWidth(size) / PanelWidth(NORMAL)
 	local beamW, sideW = width + 28 * k, info.sideW * k
-	beam:SetTexture(WC3 .. name .. "\\actionbar\\ext1")
+	beam:SetTexture(BeamFile())
 	Crop(beam, art, 0, 1, 0, 1)
 	beam:SetWidth(beamW)
 	-- Pets next to their owners widen the panel; the beam gets longer, not thicker.
@@ -849,7 +879,7 @@ local function ApplyTheme()
 				t = root:CreateTexture(nil, "ARTWORK")
 				sides[used] = t
 			end
-			t:SetTexture(WC3 .. name .. "\\bottom right\\BottomRight_Middle")
+			t:SetTexture(SideFile())
 			t:SetWidth(sideW)
 			t:SetHeight(h)
 			t:ClearAllPoints()
@@ -868,7 +898,7 @@ end
 
 -- Room for the four-sided border, where nothing has been moved yet.
 local function FrameRoom()
-	return Border() == "frame" and HasArt() and 30 * PanelWidth(size) / PanelWidth(NORMAL) or 0
+	return Border() == "frame" and HasThemeArt() and 30 * PanelWidth(size) / PanelWidth(NORMAL) or 0
 end
 
 local function Place()
@@ -1447,8 +1477,10 @@ end)
 
 local SIZE_NAMES = { normal = "normal", compact = "compact", super = "super compact" }
 local BORDER_NAMES = { theme = "theme art", vines = "thin", none = "none", frame = "theme art on all sides" }
-local RACES = { "nightelf", "human", "orc", "undead" }
-local RACE_NAMES = { nightelf = "Night Elf", human = "Human", orc = "Orc", undead = "Undead" }
+local RACES = { "nightelf", "human", "orc", "undead", "highelf", "bloodelf", "tauren", "gnome", "goblin", "nerubian", "queensland", "void" }
+local RACE_NAMES = { nightelf = "Night Elf", human = "Human", orc = "Orc", undead = "Undead",
+	highelf = "High Elf", bloodelf = "Blood Elf", tauren = "Tauren", gnome = "Gnome", goblin = "Goblin",
+	nerubian = "Nerubian", queensland = "Queensland", void = "Void" }
 local options
 
 local function RefreshOptions()
@@ -1621,6 +1653,8 @@ end
 -- one long page on the right, built top to bottom: "content" is that page and "at" is
 -- how far down it the next control goes. "updaters" bring the controls up to date.
 
+do -- a block, because Lua allows only 200 locals at once in a file
+
 local WIDTH, HEIGHT = 424, 400
 local SIDEBAR, VIEW_TOP, VIEW_BOTTOM = 112, 42, 72
 local VIEW_WIDTH = WIDTH - SIDEBAR - 40
@@ -1770,7 +1804,7 @@ local function BuildLook()
 		names[RACES[i]] = RACE_NAMES[RACES[i]]
 	end
 	Section("Look")
-	DropDown("Race", keys, names, function() return db.race or "auto" end,
+	DropDown("Theme", keys, names, function() return db.race or "auto" end,
 		function(key) if key == "auto" then SetRace(nil) else SetRace(key) end end)
 	at = at - 6
 	Radios(function() return "Border for " .. SIZE_NAMES[size.key] .. " size" end,
@@ -1960,6 +1994,8 @@ ToggleOptions = function()
 	end
 end
 
+end -- of the options window
+
 ------------------------------------------------------------------------
 -- /wc3rf
 ------------------------------------------------------------------------
@@ -2009,15 +2045,17 @@ COMMANDS.super = SizeCommand("super")
 COMMANDS.race = function(arg)
 	local pick
 	for i = 1, table.getn(RACES) do
-		if arg ~= "" and string.find(RACES[i], arg, 1, true) == 1 then pick = RACES[i] end
+		if not pick and arg ~= "" and string.find(RACES[i], arg, 1, true) == 1 then pick = RACES[i] end
 	end
 	if pick or arg == "auto" then
 		SetRace(pick)
-		Print("race: " .. RaceText() .. ".")
+		Print("theme: " .. RaceText() .. ".")
 	else
-		Print("race: " .. RaceText() .. ". Choose with /wc3rf race auto, nightelf, human, orc or undead.")
+		Print("theme: " .. RaceText() .. ". Choose with /wc3rf theme auto, " .. table.concat(RACES, ", ") .. ".")
 	end
 end
+
+COMMANDS.theme = COMMANDS.race
 
 COMMANDS.portrait = function(arg)
 	if PORTRAIT_NAMES[arg] then SetPortrait(arg) end
@@ -2093,7 +2131,7 @@ end
 
 COMMANDS.help = function()
 	Print("/wc3rf opens the options. Click a member to target, Alt-click to assist, right-click for the menu.")
-	Print("Look: race [auto, nightelf, human, orc, undead], border [theme, all, thin, none], background, dark [10-100], portrait [icon, 2d, 3d], inset [0-6], health [health, class]")
+	Print("Look: theme [auto, or a name: /wc3rf theme lists them], border [theme, all, thin, none], background, dark [10-100], portrait [icon, 2d, 3d], inset [0-6], health [health, class]")
 	Print("Layout: compact, super, scale [0.5-2], pets [off, owner, group, window], petscale [0.5-2], petnames [pet, hover, small, short, under, inline, owner], party, replace, numbers, lock, reset, test [1-40]")
 	Print("Show: names, mana, marks, debuffs, tooltips, flash, trueshot, feign [off, brief, always], fade [10-100]")
 end
