@@ -599,10 +599,32 @@ local function StopDrag()
 	Place()
 end
 
-local function HidePartyFrames()
-	for i = 1, 4 do
-		local f = getglobal("PartyMemberFrame" .. i)
+-- The game's own frames that this panel stands in for: the party frames and
+-- Turtle's raid frames. They're only hidden, so their settings stay as they are.
+local DEFAULT_FRAMES = { "PartyMemberBackground", "GroupPetsClusterFrame" }
+for i = 1, 4 do table.insert(DEFAULT_FRAMES, "PartyMemberFrame" .. i) end
+for i = 1, 8 do table.insert(DEFAULT_FRAMES, "GroupClusterFrame" .. i) end
+
+local function Replacing()
+	if not active or db.keepdefault then return false end
+	-- Turtle's frames are unlocked: let the player see what they're moving.
+	return not (GroupFrame and GroupFrame.IsMouseEnabled and GroupFrame:IsMouseEnabled())
+end
+
+local function HideDefaults()
+	if not Replacing() then return end
+	for i = 1, table.getn(DEFAULT_FRAMES) do
+		local f = getglobal(DEFAULT_FRAMES[i])
 		if f and f:IsShown() then f:Hide() end
+	end
+end
+
+-- The game's own functions decide what to show, so its settings are respected.
+local function RestoreDefaults()
+	if RaidOptionsFrame_UpdatePartyFrames then RaidOptionsFrame_UpdatePartyFrames() end
+	if GROUP_ENABLED == "1" and GroupFrame_Update then
+		GroupFrame_Update()
+		if GroupMemberFrame_UpdateRaidIcons then GroupMemberFrame_UpdateRaidIcons() end
 	end
 end
 
@@ -661,14 +683,14 @@ local function Build()
 	UIDropDownMenu_Initialize(dropdown, InitMenu, "MENU")
 	if UnitPopupFrames then table.insert(UnitPopupFrames, "WIIIUI_RaidDropDown") end
 
-	-- Blizzard shows its party frames again on every roster change.
-	for i = 1, 4 do
-		local f = getglobal("PartyMemberFrame" .. i)
+	-- The game shows its frames again on every roster change.
+	for i = 1, table.getn(DEFAULT_FRAMES) do
+		local f = getglobal(DEFAULT_FRAMES[i])
 		if f then
 			local old = f:GetScript("OnShow")
 			f:SetScript("OnShow", function()
 				if old then old() end
-				if active then this:Hide() end
+				if Replacing() then this:Hide() end
 			end)
 		end
 	end
@@ -733,8 +755,7 @@ local function UpdateRoster()
 	if not active then
 		root:Hide()
 		for i = 1, table.getn(cards) do cards[i].unit = nil; cards[i].face = nil; cards[i]:Hide() end
-		-- Blizzard's own function respects the "hide party" settings.
-		if wasActive and RaidOptionsFrame_UpdatePartyFrames then RaidOptionsFrame_UpdatePartyFrames() end
+		if wasActive and not db.keepdefault then RestoreDefaults() end
 		return
 	end
 
@@ -786,7 +807,7 @@ local function UpdateRoster()
 	root:SetHeight(height)
 	ApplyTheme(height)
 	UpdateTarget()
-	HidePartyFrames()
+	HideDefaults()
 	root:Show()
 end
 
@@ -1031,6 +1052,14 @@ local function SetParty(on)
 	RefreshOptions()
 end
 
+local function SetReplace(on)
+	db.keepdefault = not on
+	if active then
+		if on then HideDefaults() else RestoreDefaults() end
+	end
+	RefreshOptions()
+end
+
 local function SetScale(value)
 	db.scale = math.max(0.5, math.min(2, value))
 	Place()
@@ -1109,7 +1138,7 @@ local function OptionButton(text, width, x, y, onClick)
 end
 
 local function BuildOptions()
-	local W, H = 290, 382
+	local W, H = 290, 404
 	options = CreateFrame("Frame", "WIIIUI_RaidOptions", UIParent)
 	options:Hide()
 	options:SetFrameStrata("DIALOG")
@@ -1165,12 +1194,13 @@ local function BuildOptions()
 
 	local background = OptionCheck("UICheckButtonTemplate", 24, "Dark background", 14, -200, SetBackground)
 	local party = OptionCheck("UICheckButtonTemplate", 24, "Show in 5-man groups", 14, -222, SetParty)
+	local replace = OptionCheck("UICheckButtonTemplate", 24, "Replace the default frames", 14, -244, SetReplace)
 
-	local scaleTitle = OptionText(options, "Scale", 12, 18, -242)
+	local scaleTitle = OptionText(options, "Scale", 12, 18, -264)
 	local scale = CreateFrame("Slider", "WIIIUI_RaidOptionScale", options, "OptionsSliderTemplate")
 	scale:SetWidth(W - 40)
 	scale:SetHeight(17)
-	scale:SetPoint("TOPLEFT", options, "TOPLEFT", 20, -258)
+	scale:SetPoint("TOPLEFT", options, "TOPLEFT", 20, -280)
 	scale:SetMinMaxValues(0.5, 2)
 	scale:SetValueStep(0.05)
 	getglobal("WIIIUI_RaidOptionScaleText"):SetText("")
@@ -1181,16 +1211,16 @@ local function BuildOptions()
 		if not refreshing then SetScale(math.floor(this:GetValue() * 20 + 0.5) / 20) end
 	end)
 
-	OptionText(options, "Preview", 12, 18, -292)
+	OptionText(options, "Preview", 12, 18, -314)
 	local x = 18
 	for _, count in ipairs({ 5, 10, 25, 40 }) do
 		local n = count
-		previews[n] = OptionButton(tostring(n), 46, x, -308, function() SetPreview(n) end)
+		previews[n] = OptionButton(tostring(n), 46, x, -330, function() SetPreview(n) end)
 		x = x + 50
 	end
-	OptionButton("Off", 46, x, -308, function() SetPreview(false) end)
-	OptionButton("Reset position and scale", 170, 18, -336, ResetPlace)
-	OptionText(options, "Shift-drag the panel's top edge to move it.", 9, 18, -362, 0.7, 0.7, 0.7)
+	OptionButton("Off", 46, x, -330, function() SetPreview(false) end)
+	OptionButton("Reset position and scale", 170, 18, -358, ResetPlace)
+	OptionText(options, "Shift-drag the panel's top edge to move it.", 9, 18, -384, 0.7, 0.7, 0.7)
 
 	options.Refresh = function()
 		UIDropDownMenu_SetText(RaceText(), race)
@@ -1202,6 +1232,7 @@ local function BuildOptions()
 		borderTitle:SetText("Border for " .. SIZE_NAMES[size.key] .. " size")
 		background:SetChecked(not db.nobg and 1 or nil)
 		party:SetChecked(db.party and 1 or nil)
+		replace:SetChecked(not db.keepdefault and 1 or nil)
 		scaleTitle:SetText("Scale: " .. math.floor(db.scale * 100 + 0.5) .. "%")
 		refreshing = true
 		scale:SetValue(db.scale)
@@ -1245,6 +1276,9 @@ SlashCmdList["WIIIUIRAID"] = function(msg)
 	elseif cmd == "party" then
 		SetParty(not db.party)
 		Print(db.party and "shown in parties and raids." or "shown in raids only.")
+	elseif cmd == "replace" then
+		SetReplace(db.keepdefault)
+		Print(db.keepdefault and "the default party and raid frames are left alone." or "replacing the default party and raid frames.")
 	elseif cmd == "compact" or cmd == "super" then
 		SetSize(size.key == cmd and "normal" or cmd)
 		Print(SIZE_NAMES[size.key] .. " size." .. (size.names and "" or " Hover a member for their name."))
@@ -1277,6 +1311,6 @@ SlashCmdList["WIIIUIRAID"] = function(msg)
 		Print("position and scale reset.")
 	else
 		Print("/wc3rf opens the options. Click a member to target, Alt-click to assist, right-click for the menu.")
-		Print("Commands: test [1-40], compact, super, race [auto, nightelf, human, orc, undead], portrait [icon, 2d, 3d], border [theme, thin, none], background, party, scale [0.5-2], reset")
+		Print("Commands: test [1-40], compact, super, race [auto, nightelf, human, orc, undead], portrait [icon, 2d, 3d], border [theme, thin, none], background, party, replace, scale [0.5-2], reset")
 	end
 end

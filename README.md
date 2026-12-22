@@ -29,7 +29,7 @@ Everything else is optional:
 | [ClassicAPI](https://github.com/brues-code/ClassicAPI) | Fades members at 40 yards instead of 28. |
 | SuperWoW or Nampower | Mouseover macros work on the frames. |
 
-If you use another addon's raid frames, or Turtle's own, turn those off so you don't see two sets.
+The default party frames and Turtle's own raid frames are hidden while this panel is shown (you can turn that off in the options). If you use another addon's raid frames, turn those off yourself so you don't see two sets.
 
 ## Mouse
 - Click: target. Alt-click: target what they're targeting (assist). Right-click: menu.
@@ -48,6 +48,7 @@ Type `/wc3rf`, or right-click the panel's top edge, to open the options window:
 - **Portrait:** Class icon, 2D portrait or 3D portrait. Portraits get a class-coloured frame. Members too far away for the game to show use their class icon, and dead members use the 2D portrait. In a preview, every portrait is your own character.
 - **Size:** Normal, Compact (no names), or Super compact (icons and health bars only; D = dead, O = offline, F = feigning). Hover a member to see their name.
 - **Border:** Theme art (needs WIIIUI), Thin (vines, stone, iron or bones, depending on the race), or None. Each size remembers its own choice.
+- **Replace the default frames:** hides the default party frames and Turtle's raid frames while this panel is shown. Untick it to see both. Their own settings aren't changed.
 - **Dark background**, **Show in 5-man groups** and **Scale**
 - **Preview** with 5, 10, 25 or 40 pretend members. Closing the window ends it.
 
@@ -74,6 +75,7 @@ Everything in the window also has a command:
 - `/wc3rf compact`, `/wc3rf super`: switch to that size; same again for normal
 - `/wc3rf race orc`: pick a race; `/wc3rf race auto` matches WIIIUI
 - `/wc3rf portrait 3d`: also `2d` or `icon`
+- `/wc3rf replace`: replace the default frames, or leave them alone
 - `/wc3rf border`: next border, or name one: `/wc3rf border none`
 - `/wc3rf background`, `/wc3rf party`: on or off
 - `/wc3rf scale 1.2`: 0.5 to 2

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- Turtle's own raid frames are now hidden while this panel is shown, like the default party frames. Their settings aren't changed
+- New option to turn that off: "Replace the default frames" (also `/wc3rf replace`)
+
 ## 1.2.0
 
 - Race dropdown: Night Elf, Human, Orc, Undead, or match WIIIUI automatically (also `/wc3rf race`)
