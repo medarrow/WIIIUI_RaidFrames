@@ -2,7 +2,10 @@
 ## Title: Warcraft III - UI |cff7fd44cRaid Frames|r
 ## Notes: Party and raid frames in the style of Warcraft III's unit selection. Matches any WIIIUI race. /wc3rf
 ## Author: Mishi
-## Version: 1.7.0
+## Version: 1.8.0
 ## OptionalDeps: WIIIUI
+## SavedVariables: WIIIUI_RaidFramesPresets
 ## SavedVariablesPerCharacter: WIIIUI_RaidFramesDB
 WIIIUI_RaidFrames.lua
+Advanced.lua
+Presets.lua

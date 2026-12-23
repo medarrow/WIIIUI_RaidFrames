@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.8.0
+
+- Advanced mode: a second window, opened with the Advanced button in the options (also `/wc3rf advanced`), that changes every part of the frames
+- Every part of a card has its own size, scale, position, attach point, parent, layer, opacity and colour, for each size and separately for pets. Drag the yellow outline to move a part
+- Text and labels: font, size, outline, alignment, colour, shorter names, capitals, and your own words for dead, offline, feigning, group numbers and group 9
+- Layout: spacing between members and groups, and the panel's edges
+- Growth: members and new groups can each go right, left, up or down. The panel stays put at the corner it grows away from
+- Rotation: turn the border art, or the layout and art together, by quarter turns (also `/wc3rf rotate`). Portraits, icons and text can be turned too
+- Docking: attach the panel to the screen, the minimap or any other frame, and make that frame its parent if you like (also `/wc3rf dock` and `/wc3rf undock`)
+- Presets: 17 ready-made layouts in a dropdown, such as healing grids, lists, slim bars and party frames. Save your own too, for all your characters, and undo if you don't like one (also `/wc3rf preset`, `save` and `undo`)
+- Import and export: share a layout, or all your presets, as a code (also `/wc3rf import` and `/wc3rf export`)
+- Border art: thickness, position, tint and opacity, and each piece can come from a different theme
+- Every change can be undone on its own, for one part, or all at once
+
+## 1.7.1
+
+- Raid group 9 is now labelled with a paw. You can choose a pet icon, the word "Pets" or the number 9 instead (also `/wc3rf petlabel`)
+
 ## 1.7.0
 
 - Eight player-made themes: High Elf, Blood Elf, Tauren, Gnome and Goblin by Jirry, and Nerubian, Queensland and Void by nobrains21. They have theme art, all sides and thin borders, and work without WIIIUI
