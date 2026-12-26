@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1
+
+- New preset, Hero icons: like the heroes in Warcraft III's top left corner, with silver-framed 2D portraits and both bars right under them
+
 ## 1.8.0
 
 - Advanced mode: a second window, opened with the Advanced button in the options (also `/wc3rf advanced`), that changes every part of the frames

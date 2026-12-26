@@ -272,6 +272,15 @@ Add("Right edge of the screen", "compact", nil, nil, { panel = { members = "down
 Add("Framed", "normal", { border = "frame" }, nil, { panel = { gap = 2, groupGap = 2, left = 14, right = 10, top = 10, bottom = 8 } })
 Add("No frills", "super", { border = "none", background = false, numbers = false }, nil, { panel = { gap = 2, groupGap = 2 } })
 
+-- Warcraft III's heroes in the top left corner: a face in a silver frame, and both bars
+-- right under it, as wide as the frame.
+Add("Hero icons", "normal", { border = "none", background = false, numbers = false, names = false, portrait = "2d" }, {
+	card = { w = 50, h = 60 }, frame = { w = 44, h = 44, y = -2, color = { 0.72, 0.74, 0.78 } }, portrait = { w = 40, h = 40 },
+	health = { w = 44, h = 5, point = "TOP", to = "frame", rel = "BOTTOM", y = -1 }, power = { w = 44, h = 4, point = "TOP", to = "health", rel = "BOTTOM", y = -1 },
+	status = { font = 12 }, mark = { w = 17, h = 17, point = "TOPRIGHT", to = "frame", rel = "TOPRIGHT", x = 2, y = 2 },
+	debuff = { w = 16, h = 16, point = "BOTTOMRIGHT", to = "frame", rel = "BOTTOMRIGHT" }, hint = { w = 17, h = 17, point = "TOPLEFT", to = "frame", rel = "TOPLEFT" },
+}, { panel = { members = "down", gap = 2, groupGap = 4 } })
+
 Add("Healing grid", "normal", { border = "vines", health = "class" }, {
 	card = { w = 72, h = 40 }, portrait = HIDDEN, frame = Around(66, 34),
 	health = { w = 60, h = 28, point = "CENTER", rel = "CENTER" }, power = { w = 60, h = 3, point = "BOTTOM", to = "health", rel = "BOTTOM", layer = "front" },

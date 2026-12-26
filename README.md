@@ -11,7 +11,7 @@ Party and raid frames for WoW 1.12 (Turtle WoW, RavenCraft) that look like Warcr
 - Class icons, 2D portraits or live 3D portraits
 - Pets next to their owner, as a ninth raid group, or in their own window
 - Three sizes, plus a thin border for each race or no border at all
-- 17 ready-made layouts, your own presets, and codes to share them
+- 18 ready-made layouts, your own presets, and codes to share them
 - An advanced mode that changes the size, position, text and art of every part
 - Extra prompts for hunters: Trueshot Aura and Feign Death
 
@@ -140,9 +140,13 @@ The first section of the options has a dropdown of layouts:
 
 ![The ready-made layouts](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/presets.jpg)
 
+Hero icons looks like the heroes in the top left corner of Warcraft III. Drag it there for the full effect:
+
+![Hero icons, for a party and for a raid](https://raw.githubusercontent.com/medarrow/WIIIUI_RaidFrames/main/docs/hero-icons.jpg)
+
 There are also Warcraft III (how the addon starts), Compact and Super compact.
 
-- **Picking one** changes the size, border and cards. Your theme, portraits and pets stay as they are, and the panel stays where it is. **Undo** goes back, and Undo again changes your mind.
+- **Picking one** changes the size, border and cards. Your theme, portraits and pets stay as they are (except that Hero icons turns on 2D portraits), and the panel stays where it is. **Undo** goes back, and Undo again changes your mind.
 - **Save** keeps the layout you have now under the name in the box, including the theme, portraits, pets and everything from advanced mode for the size you're on. Your presets are there on all your characters. There's room for 20.
 - A * after the name means you've changed something since. Save again to update it.
 - **Export** gives you a code to copy with Ctrl+C. **All my presets** puts all of them in one code, as a backup.
