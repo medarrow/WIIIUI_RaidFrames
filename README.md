@@ -211,6 +211,11 @@ Everything in the main options window also has a command:
 - `/wc3rf reset`: default position and scale, and undocked
 - `/wc3rf help`: list the commands
 
+## Top bar
+[WIIIUI: Top Bar](https://github.com/medarrow/WIIIUI_TopBar) adds Warcraft III's top bar, with menu buttons, a day and night clock, and your gold, supplies, bag space and repairs. It matches your theme too.
+
+[![The top bar with the Night Elf theme (mockup)](https://raw.githubusercontent.com/medarrow/WIIIUI_TopBar/main/docs/preview.jpg)](https://github.com/medarrow/WIIIUI_TopBar)
+
 ## Credits
 - [WIIIUI](https://github.com/Fiurs-Hearth/WIIIUI) by Fiur: the UI this goes with, its theme art, and the screenshot behind the mockups. Its art is loaded from your own copy of WIIIUI and isn't included here.
 - The player-made themes, from [WIIIUI's list of custom themes](https://github.com/Fiurs-Hearth/WIIIUI#player-made-custom-themes):
